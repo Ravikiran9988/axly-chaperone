@@ -230,6 +230,325 @@ def _win32_close(handle: int) -> None:
     ctypes.WinDLL("kernel32", use_last_error=True).CloseHandle(ctypes.c_void_p(handle))
 
 
+
+def _win32_nt_create_relative(
+    parent_handle: int,
+    name: str,
+    *,
+    desired_access: int,
+    create_disposition: int,
+    create_options: int,
+) -> int:
+    """Open one child relative to an already verified directory handle (never re-resolve its path)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _UnicodeString(ctypes.Structure):
+        _fields_ = [
+            ("Length", wintypes.USHORT),
+            ("MaximumLength", wintypes.USHORT),
+            ("Buffer", wintypes.LPWSTR),
+        ]
+
+    class _ObjectAttributes(ctypes.Structure):
+        _fields_ = [
+            ("Length", wintypes.ULONG),
+            ("RootDirectory", wintypes.HANDLE),
+            ("ObjectName", ctypes.POINTER(_UnicodeString)),
+            ("Attributes", wintypes.ULONG),
+            ("SecurityDescriptor", wintypes.LPVOID),
+            ("SecurityQualityOfService", wintypes.LPVOID),
+        ]
+
+    class _IoStatusBlock(ctypes.Structure):
+        _fields_ = [("Status", wintypes.LPVOID), ("Information", ctypes.c_size_t)]
+
+    encoded = name.encode("utf-16-le")
+    name_buffer = ctypes.create_unicode_buffer(name)
+    unicode_name = _UnicodeString(
+        len(encoded),
+        len(encoded) + ctypes.sizeof(wintypes.WCHAR),
+        ctypes.cast(name_buffer, wintypes.LPWSTR),
+    )
+    object_attributes = _ObjectAttributes(
+        ctypes.sizeof(_ObjectAttributes),
+        wintypes.HANDLE(parent_handle),
+        ctypes.pointer(unicode_name),
+        0x40,  # OBJ_CASE_INSENSITIVE
+        None,
+        None,
+    )
+    io_status = _IoStatusBlock()
+    output_handle = wintypes.HANDLE()
+    ntdll = ctypes.WinDLL("ntdll")
+    nt_create_file = ntdll.NtCreateFile
+    nt_create_file.restype = ctypes.c_long
+    status = int(
+        nt_create_file(
+            ctypes.byref(output_handle),
+            desired_access,
+            ctypes.byref(object_attributes),
+            ctypes.byref(io_status),
+            None,
+            0,
+            0x1 | 0x2 | 0x4,  # Share read/write/delete
+            create_disposition,
+            create_options,
+            None,
+            0,
+        )
+    )
+    if status != 0:
+        unsigned_status = status & 0xFFFFFFFF
+        if unsigned_status == 0xC0000034:  # STATUS_OBJECT_NAME_NOT_FOUND
+            raise FileNotFoundError(name)
+        if unsigned_status in (0xC0000035, 0xC000003A):  # name collision / path exists
+            raise FileExistsError(name)
+        dos_error = int(ntdll.RtlNtStatusToDosError(status))
+        if dos_error in (2, 3):
+            raise FileNotFoundError(name)
+        if dos_error == 80:
+            raise FileExistsError(name)
+        raise AdapterSecurityError(
+            f"Handle-relative sandbox operation rejected (NTSTATUS 0x{unsigned_status:08X})."
+        )
+    return int(output_handle.value)
+
+
+def _win32_open_sandbox_parent_handle(
+    sandbox_root: Path,
+    segments: list[str],
+    *,
+    create_parents: bool,
+) -> tuple[int, str, Path]:
+    """Return an open parent-directory handle and leaf name, traversing only handle-relative children."""
+    if not segments:
+        raise AdapterValidationError("Sandbox-relative path must contain a child name.")
+    if _is_reparse_or_link(sandbox_root):
+        raise AdapterSecurityError("Sandbox root cannot be a symbolic link or junction.")
+    sandbox_root.mkdir(parents=True, exist_ok=True)
+    expected_root = sandbox_root.resolve(strict=True)
+    directory_access = 0x001000A7  # SYNCHRONIZE + traversal/list/add-child/read-attributes
+    directory_options = 0x1 | 0x00200000 | 0x20  # DIRECTORY + OPEN_REPARSE_POINT + SYNCHRONOUS
+    root_handle = _win32_open_nofollow(
+        expected_root,
+        desired_access=directory_access,
+        creation_disposition=3,
+        directory=True,
+    )
+    current_handle = root_handle
+    try:
+        root_attrs, _, resolved_root = _win32_inspect_handle(root_handle)
+        if not (root_attrs & 0x0010):
+            raise AdapterSecurityError("Sandbox root must be a directory.")
+        if os.path.normcase(os.fspath(resolved_root)) != os.path.normcase(os.fspath(expected_root)):
+            raise AdapterSecurityError("Sandbox root changed while its security handle was opened.")
+
+        for segment in segments[:-1]:
+            try:
+                child_handle = _win32_nt_create_relative(
+                    current_handle,
+                    segment,
+                    desired_access=directory_access,
+                    create_disposition=1,  # FILE_OPEN
+                    create_options=directory_options,
+                )
+            except FileNotFoundError:
+                if not create_parents:
+                    raise
+                try:
+                    child_handle = _win32_nt_create_relative(
+                        current_handle,
+                        segment,
+                        desired_access=directory_access,
+                        create_disposition=2,  # FILE_CREATE
+                        create_options=directory_options,
+                    )
+                except FileExistsError:
+                    child_handle = _win32_nt_create_relative(
+                        current_handle,
+                        segment,
+                        desired_access=directory_access,
+                        create_disposition=1,
+                        create_options=directory_options,
+                    )
+
+            try:
+                attrs, _, final_path = _win32_inspect_handle(child_handle)
+                if attrs & 0x0400:
+                    raise AdapterSecurityError("Reparse-point directory traversal is prohibited.")
+                if not (attrs & 0x0010):
+                    raise AdapterSecurityError("Sandbox path component is not a directory.")
+                if not final_path.is_relative_to(resolved_root) or final_path == resolved_root:
+                    raise AdapterSecurityError("Opened directory handle escapes the sandbox root.")
+            except Exception:
+                _win32_close(child_handle)
+                raise
+
+            if current_handle != root_handle:
+                _win32_close(current_handle)
+            current_handle = child_handle
+
+        if current_handle != root_handle:
+            _win32_close(root_handle)
+        return current_handle, segments[-1], resolved_root
+    except Exception:
+        if current_handle != root_handle:
+            _win32_close(current_handle)
+        _win32_close(root_handle)
+        raise
+
+
+def _win32_rename_handle_relative(
+    source_handle: int,
+    parent_handle: int,
+    leaf_name: str,
+) -> None:
+    """Atomically rename an open temporary file relative to the verified parent handle."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _FileRenameInfoEx(ctypes.Structure):
+        _fields_ = [
+            ("Flags", wintypes.DWORD),
+            ("RootDirectory", wintypes.HANDLE),
+            ("FileNameLength", wintypes.DWORD),
+            ("FileName", wintypes.WCHAR * 1),
+        ]
+
+    encoded = leaf_name.encode("utf-16-le")
+    info_size = ctypes.sizeof(_FileRenameInfoEx) + len(encoded) - ctypes.sizeof(wintypes.WCHAR)
+    buffer = ctypes.create_string_buffer(info_size)
+    info = _FileRenameInfoEx.from_buffer(buffer)
+    info.Flags = 0x1  # FILE_RENAME_FLAG_REPLACE_IF_EXISTS
+    info.RootDirectory = wintypes.HANDLE(parent_handle)
+    info.FileNameLength = len(encoded)
+    ctypes.memmove(
+        ctypes.addressof(buffer) + _FileRenameInfoEx.FileName.offset,
+        encoded,
+        len(encoded),
+    )
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    set_info = kernel32.SetFileInformationByHandle
+    set_info.argtypes = [wintypes.HANDLE, wintypes.INT, wintypes.LPVOID, wintypes.DWORD]
+    set_info.restype = wintypes.BOOL
+    # FileRenameInfoEx = 22. No path-based rename fallback is permitted.
+    if not set_info(wintypes.HANDLE(source_handle), 22, buffer, info_size):
+        error = ctypes.get_last_error()
+        raise AdapterSecurityError(
+            f"Handle-relative atomic sandbox rename failed (Win32 error {error})."
+        )
+
+
+def _win32_delete_open_handle(handle: int) -> None:
+    """Best-effort delete of a temporary file by its already-open handle."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _FileDispositionInfoEx(ctypes.Structure):
+        _fields_ = [("Flags", wintypes.DWORD)]
+
+    info = _FileDispositionInfoEx(0x1)  # FILE_DISPOSITION_FLAG_DELETE
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    set_info = kernel32.SetFileInformationByHandle
+    set_info.argtypes = [wintypes.HANDLE, wintypes.INT, wintypes.LPVOID, wintypes.DWORD]
+    set_info.restype = wintypes.BOOL
+    set_info(wintypes.HANDLE(handle), 21, ctypes.byref(info), ctypes.sizeof(info))
+
+
+def _win32_query_directory_handle(directory_handle: int) -> list[dict[str, Any]]:
+    """Enumerate entries from the verified directory handle, not a reconstructed pathname."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _IoStatusBlock(ctypes.Structure):
+        _fields_ = [("Status", wintypes.LPVOID), ("Information", ctypes.c_size_t)]
+
+    class _FileIdBothDirectoryInfo(ctypes.Structure):
+        _fields_ = [
+            ("NextEntryOffset", wintypes.DWORD),
+            ("FileIndex", wintypes.DWORD),
+            ("CreationTime", ctypes.c_longlong),
+            ("LastAccessTime", ctypes.c_longlong),
+            ("LastWriteTime", ctypes.c_longlong),
+            ("ChangeTime", ctypes.c_longlong),
+            ("EndOfFile", ctypes.c_longlong),
+            ("AllocationSize", ctypes.c_longlong),
+            ("FileAttributes", wintypes.DWORD),
+            ("FileNameLength", wintypes.DWORD),
+            ("EaSize", wintypes.DWORD),
+            ("ShortNameLength", wintypes.BYTE),
+            ("ShortName", wintypes.WCHAR * 12),
+            ("FileId", ctypes.c_longlong),
+            ("FileName", wintypes.WCHAR * 1),
+        ]
+
+    ntdll = ctypes.WinDLL("ntdll")
+    query = ntdll.NtQueryDirectoryFile
+    query.restype = ctypes.c_long
+    entries: list[dict[str, Any]] = []
+    restart = True
+    while True:
+        buffer = ctypes.create_string_buffer(65_536)
+        io_status = _IoStatusBlock()
+        status = int(
+            query(
+                wintypes.HANDLE(directory_handle),
+                None,
+                None,
+                None,
+                ctypes.byref(io_status),
+                buffer,
+                len(buffer),
+                10,  # FileIdBothDirectoryInfo
+                False,
+                None,
+                restart,
+            )
+        )
+        restart = False
+        unsigned_status = status & 0xFFFFFFFF
+        if unsigned_status == 0x80000006:  # STATUS_NO_MORE_FILES
+            break
+        if status != 0:
+            raise AdapterSecurityError(
+                f"Handle-based sandbox directory enumeration failed (NTSTATUS 0x{unsigned_status:08X})."
+            )
+
+        used = int(io_status.Information) or len(buffer)
+        offset = 0
+        while offset < used:
+            record_ptr = ctypes.addressof(buffer) + offset
+            record = ctypes.cast(
+                record_ptr, ctypes.POINTER(_FileIdBothDirectoryInfo)
+            ).contents
+            name_bytes = int(record.FileNameLength)
+            name = ctypes.string_at(
+                record_ptr + _FileIdBothDirectoryInfo.FileName.offset,
+                name_bytes,
+            ).decode("utf-16-le")
+            attrs = int(record.FileAttributes)
+            if (
+                name not in (".", "..")
+                and not name.startswith(".chaperone_tmp_")
+                and not (attrs & 0x0400)  # Never expose a reparse-point entry as a traversable item.
+            ):
+                is_dir = bool(attrs & 0x0010)
+                entries.append(
+                    {
+                        "name": name,
+                        "type": "dir" if is_dir else "file",
+                        "size_bytes": None if is_dir else int(record.EndOfFile),
+                    }
+                )
+            next_offset = int(record.NextEntryOffset)
+            if next_offset == 0:
+                break
+            offset += next_offset
+    entries.sort(key=lambda item: str(item["name"]).casefold())
+    return entries
+
 def _win32_verify_segment_chain(
     sandbox_root: Path, segments: list[str], *, create_parents: bool
 ) -> Path:
@@ -330,34 +649,66 @@ def read_sandbox_file_verified(
         return data, hashlib.sha256(data).hexdigest()
 
     if os.name == "nt":
-        import msvcrt
+        import ctypes
+        from ctypes import wintypes
 
-        generic_read = 0x80000000
-        file_attr_dir = 0x0010
-        resolved_root = _win32_verify_segment_chain(sandbox_root, segments, create_parents=False)
-        target = resolved_root.joinpath(*segments)
-        handle = _win32_open_nofollow(
-            target,
-            desired_access=generic_read,
-            creation_disposition=3,
-            directory=False,
+        parent_handle, leaf, resolved_root = _win32_open_sandbox_parent_handle(
+            sandbox_root, segments, create_parents=False
         )
-        transferred = False
+        file_handle = None
         try:
-            attrs, size_bytes, final_path = _win32_inspect_handle(handle)
-            if attrs & file_attr_dir:
+            file_handle = _win32_nt_create_relative(
+                parent_handle,
+                leaf,
+                desired_access=0x80000000 | 0x0080 | 0x00100000,  # GENERIC_READ + attributes + sync
+                create_disposition=1,  # FILE_OPEN
+                create_options=0x40 | 0x00200000 | 0x20,  # NON_DIRECTORY + OPEN_REPARSE_POINT + SYNC
+            )
+            attrs, size_bytes, final_path = _win32_inspect_handle(file_handle)
+            if attrs & 0x0400:
+                raise AdapterSecurityError("Reparse-point file reads are prohibited.")
+            if attrs & 0x0010:
                 raise AdapterSecurityError("Target is a directory, not a regular file.")
             if not final_path.is_relative_to(resolved_root) or final_path == resolved_root:
-                raise AdapterSecurityError("Opened handle escapes sandbox root.")
+                raise AdapterSecurityError("Opened file handle escapes sandbox root.")
             if size_bytes > max_bytes:
                 raise AdapterValidationError("Target file exceeds configured size limit.")
-            fd = msvcrt.open_osfhandle(handle, os.O_RDONLY)
-            transferred = True
-            with os.fdopen(fd, "rb", closefd=True) as fh:
-                data = fh.read(max_bytes + 1)
+
+            chunks: list[bytes] = []
+            remaining = max_bytes + 1
+            while remaining > 0:
+                block_size = min(remaining, 64 * 1024)
+                data_buffer = ctypes.create_string_buffer(block_size)
+                bytes_read = wintypes.DWORD()
+                read_file = ctypes.WinDLL("kernel32", use_last_error=True).ReadFile
+                read_file.argtypes = [
+                    wintypes.HANDLE,
+                    wintypes.LPVOID,
+                    wintypes.DWORD,
+                    ctypes.POINTER(wintypes.DWORD),
+                    wintypes.LPVOID,
+                ]
+                read_file.restype = wintypes.BOOL
+                if not read_file(
+                    wintypes.HANDLE(file_handle),
+                    data_buffer,
+                    block_size,
+                    ctypes.byref(bytes_read),
+                    None,
+                ):
+                    raise AdapterSecurityError(
+                        f"Verified sandbox handle read failed (Win32 error {ctypes.get_last_error()})."
+                    )
+                if bytes_read.value == 0:
+                    break
+                chunk = data_buffer.raw[: bytes_read.value]
+                chunks.append(chunk)
+                remaining -= len(chunk)
+            data = b"".join(chunks)
         finally:
-            if not transferred:
-                _win32_close(handle)
+            if file_handle is not None:
+                _win32_close(file_handle)
+            _win32_close(parent_handle)
         if len(data) > max_bytes:
             raise AdapterValidationError("Target file exceeds configured size limit.")
         return data, hashlib.sha256(data).hexdigest()
@@ -413,56 +764,72 @@ def write_sandbox_file_atomic(
         return hashlib.sha256(raw_bytes).hexdigest()
 
     if os.name == "nt":
-        import msvcrt
+        import ctypes
+        from ctypes import wintypes
 
-        generic_write = 0x40000000
-        file_attr_dir = 0x0010
-        resolved_root = _win32_verify_segment_chain(sandbox_root, segments, create_parents=True)
-        target = resolved_root.joinpath(*segments)
-        tmp_target = target.parent / f".chaperone_tmp_{secrets.token_hex(8)}"
-
-        try:
-            existing_handle = _win32_open_nofollow(
-                target,
-                desired_access=0,
-                creation_disposition=3,
-                directory=True,
-            )
-            try:
-                attrs, _, final_existing = _win32_inspect_handle(existing_handle)
-                if attrs & file_attr_dir:
-                    raise AdapterSecurityError("Destination path cannot overwrite a directory.")
-                if not final_existing.is_relative_to(resolved_root):
-                    raise AdapterSecurityError("Destination handle escapes sandbox root.")
-            finally:
-                _win32_close(existing_handle)
-        except FileNotFoundError:
-            pass
-
-        handle = _win32_open_nofollow(
-            tmp_target,
-            desired_access=generic_write,
-            creation_disposition=1,  # CREATE_NEW
-            directory=False,
+        parent_handle, leaf, resolved_root = _win32_open_sandbox_parent_handle(
+            sandbox_root, segments, create_parents=True
         )
-        transferred = False
+        temporary_name = f".chaperone_tmp_{secrets.token_hex(8)}"
+        file_handle = None
+        renamed = False
         try:
-            _, _, final_tmp = _win32_inspect_handle(handle)
-            if not final_tmp.is_relative_to(resolved_root):
-                raise AdapterSecurityError("Temporary write file escapes sandbox root.")
-            fd = msvcrt.open_osfhandle(handle, 0)
-            transferred = True
-            with os.fdopen(fd, "wb", closefd=True) as fh:
-                fh.write(raw_bytes)
-                fh.flush()
-                os.fsync(fh.fileno())
-            os.replace(tmp_target, target)
-        except Exception:
-            if not transferred:
-                _win32_close(handle)
-            if tmp_target.exists() and not _is_reparse_or_link(tmp_target):
-                tmp_target.unlink(missing_ok=True)
-            raise
+            file_handle = _win32_nt_create_relative(
+                parent_handle,
+                temporary_name,
+                desired_access=0x40000000 | 0x00010000 | 0x0080 | 0x00100000,
+                create_disposition=2,  # FILE_CREATE; random name must not already exist
+                create_options=0x40 | 0x00200000 | 0x20,  # NON_DIRECTORY + OPEN_REPARSE_POINT + SYNC
+            )
+            attrs, _, final_tmp = _win32_inspect_handle(file_handle)
+            if attrs & 0x0400 or attrs & 0x0010:
+                raise AdapterSecurityError("Unsafe temporary file handle inside sandbox.")
+            if not final_tmp.is_relative_to(resolved_root) or final_tmp == resolved_root:
+                raise AdapterSecurityError("Temporary write handle escapes sandbox root.")
+
+            write_file = ctypes.WinDLL("kernel32", use_last_error=True).WriteFile
+            write_file.argtypes = [
+                wintypes.HANDLE,
+                wintypes.LPCVOID,
+                wintypes.DWORD,
+                ctypes.POINTER(wintypes.DWORD),
+                wintypes.LPVOID,
+            ]
+            write_file.restype = wintypes.BOOL
+            offset = 0
+            while offset < len(raw_bytes):
+                chunk = raw_bytes[offset : offset + 64 * 1024]
+                chunk_buffer = ctypes.create_string_buffer(chunk, len(chunk))
+                bytes_written = wintypes.DWORD()
+                if not write_file(
+                    wintypes.HANDLE(file_handle),
+                    chunk_buffer,
+                    len(chunk),
+                    ctypes.byref(bytes_written),
+                    None,
+                ) or bytes_written.value == 0:
+                    raise AdapterSecurityError(
+                        f"Verified sandbox handle write failed (Win32 error {ctypes.get_last_error()})."
+                    )
+                offset += int(bytes_written.value)
+
+            flush = ctypes.WinDLL("kernel32", use_last_error=True).FlushFileBuffers
+            flush.argtypes = [wintypes.HANDLE]
+            flush.restype = wintypes.BOOL
+            if not flush(wintypes.HANDLE(file_handle)):
+                raise AdapterSecurityError(
+                    f"Sandbox file flush failed (Win32 error {ctypes.get_last_error()})."
+                )
+
+            # Rename by source handle + verified parent handle. Never resolve the destination path again.
+            _win32_rename_handle_relative(file_handle, parent_handle, leaf)
+            renamed = True
+        finally:
+            if file_handle is not None:
+                if not renamed:
+                    _win32_delete_open_handle(file_handle)
+                _win32_close(file_handle)
+            _win32_close(parent_handle)
         return hashlib.sha256(raw_bytes).hexdigest()
 
     raise AdapterSecurityError("Atomic no-follow file writes unavailable on unsupported OS.")
@@ -507,41 +874,30 @@ def list_sandbox_dir_verified(sandbox_root: Path, canonical_rel: str) -> list[di
             os.close(cur_fd)
 
     if os.name == "nt":
-        file_attr_dir = 0x0010
-        resolved_root = _win32_verify_segment_chain(sandbox_root, segments, create_parents=False)
-        target = resolved_root.joinpath(*segments)
-        handle = _win32_open_nofollow(
-            target,
-            desired_access=0,
-            creation_disposition=3,
-            directory=True,
+        parent_handle, leaf, resolved_root = _win32_open_sandbox_parent_handle(
+            sandbox_root, segments, create_parents=False
         )
+        directory_handle = None
         try:
-            attrs, _, final_dir = _win32_inspect_handle(handle)
-            if not (attrs & file_attr_dir):
+            directory_handle = _win32_nt_create_relative(
+                parent_handle,
+                leaf,
+                desired_access=0x001000A7,
+                create_disposition=1,
+                create_options=0x1 | 0x00200000 | 0x20,  # DIRECTORY + OPEN_REPARSE_POINT + SYNC
+            )
+            attrs, _, final_dir = _win32_inspect_handle(directory_handle)
+            if attrs & 0x0400:
+                raise AdapterSecurityError("Reparse-point directory listing is prohibited.")
+            if not (attrs & 0x0010):
                 raise FileNotFoundError(rel)
             if not final_dir.is_relative_to(resolved_root) or final_dir == resolved_root:
                 raise AdapterSecurityError("Directory handle escapes sandbox root.")
+            return _win32_query_directory_handle(directory_handle)
         finally:
-            _win32_close(handle)
-
-        entries = []
-        with os.scandir(final_dir) as it:
-            for entry in sorted(it, key=lambda p: p.name):
-                if entry.name.startswith(".chaperone_tmp_") or entry.is_symlink():
-                    continue
-                if _is_reparse_or_link(entry.path):
-                    continue
-                is_dir = entry.is_dir(follow_symlinks=False)
-                st = entry.stat(follow_symlinks=False)
-                entries.append(
-                    {
-                        "name": entry.name,
-                        "type": "dir" if is_dir else "file",
-                        "size_bytes": None if is_dir else int(st.st_size),
-                    }
-                )
-        return entries
+            if directory_handle is not None:
+                _win32_close(directory_handle)
+            _win32_close(parent_handle)
 
     raise AdapterSecurityError("No-follow directory listing unavailable on unsupported OS.")
 
