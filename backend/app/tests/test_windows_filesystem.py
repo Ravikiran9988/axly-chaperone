@@ -8,14 +8,14 @@ from pathlib import Path
 
 import pytest
 
-import app.adapters.file_adapter as file_adapter
+from app.adapters import file_adapter
 
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows handle APIs are required")
 
 
 def _create_junction(link: Path, target: Path) -> None:
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603, S607 - fixed command; paths come from pytest tmp_path.
         ["cmd", "/c", "mklink", "/J", str(link), str(target)],
         capture_output=True,
         text=True,
@@ -43,9 +43,7 @@ def _inject_directory_junction_before_child_open(
             _replace_directory_with_junction(directory, moved, outside)
         return original_open(parent_handle, name, **kwargs)
 
-    monkeypatch.setattr(
-        file_adapter, "_win32_nt_create_relative", replace_before_child_open
-    )
+    monkeypatch.setattr(file_adapter, "_win32_nt_create_relative", replace_before_child_open)
 
 
 def test_windows_handle_relative_file_read_write_and_list(tmp_path: Path) -> None:
@@ -119,6 +117,4 @@ def test_windows_read_rejects_junction_inserted_during_parent_walk(
 
     _inject_directory_junction_before_child_open(monkeypatch, documents, moved, outside)
     with pytest.raises(file_adapter.AdapterSecurityError):
-        file_adapter.read_sandbox_file_verified(
-            sandbox, "documents/race-read.txt", max_bytes=1024
-        )
+        file_adapter.read_sandbox_file_verified(sandbox, "documents/race-read.txt", max_bytes=1024)
