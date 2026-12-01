@@ -521,6 +521,8 @@ async def run_security_benchmark(
             admin_api_key=SecretStr(admin_key),
             api_key_pepper=SecretStr("benchmark-pepper-secret"),
             api_key_hash_iterations=pbkdf2_iterations,
+            allow_admin_api_key_header=True,
+            allow_bootstrap_key_login=True,
             rate_limit_enabled=rate_limit_enabled,
             rate_limit_requests=rate_limit_requests,
             rate_limit_window_seconds=rate_limit_window_seconds,
