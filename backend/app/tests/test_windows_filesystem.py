@@ -35,9 +35,7 @@ def test_windows_handle_relative_file_read_write_and_list(tmp_path: Path) -> Non
     (sandbox / "documents").mkdir(parents=True)
     payload = b"handle-relative sandbox content"
 
-    digest = file_adapter.write_sandbox_file_atomic(
-        sandbox, "documents/handle-test.txt", payload
-    )
+    digest = file_adapter.write_sandbox_file_atomic(sandbox, "documents/handle-test.txt", payload)
     observed, read_digest = file_adapter.read_sandbox_file_verified(
         sandbox, "documents/handle-test.txt", max_bytes=1024
     )
