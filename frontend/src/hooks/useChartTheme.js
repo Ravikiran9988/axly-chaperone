@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTheme } from '../context/ThemeContext';
 
 const DARK_CHART_THEME = {
@@ -32,9 +32,29 @@ const LIGHT_CHART_THEME = {
 };
 
 /**
- * Provides contrast-verified Recharts palette tokens synchronized with Dark/Light themes.
+ * Provides contrast-verified Recharts palette tokens synchronized with Dark/Light themes
+ * and honors prefers-reduced-motion preferences.
  */
 export function useChartTheme() {
   const { isDark } = useTheme();
-  return useMemo(() => (isDark ? DARK_CHART_THEME : LIGHT_CHART_THEME), [isDark]);
+  const [reducedMotion, setReducedMotion] = useState(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (event) => setReducedMotion(event.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  return useMemo(
+    () => ({
+      ...(isDark ? DARK_CHART_THEME : LIGHT_CHART_THEME),
+      animate: !reducedMotion,
+    }),
+    [isDark, reducedMotion]
+  );
 }
