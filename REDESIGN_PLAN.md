@@ -18,7 +18,7 @@
   - Theme storage key `axly_chaperone_theme` in `ThemeContext.jsx`
   - All existing copy, labels, and form validation rules kept verbatim unless copy edits are explicitly approved separately
 - **Frontend Stack:** React 18.3.1, Vite 6.4.6, Tailwind CSS 3.4.19 (`darkMode: 'class'`), React Router DOM 7.18.7, TanStack React Query 5.108.4, Axios 1.21.1, React Hook Form 7.92.0 + Zod 4.6.7 + `@hookform/resolvers`, Recharts 2.15.4, Lucide React 0.468.0, Vitest 2.1.9 + Testing Library + jsdom
-- **Supported Themes:** Dark (default, `html.dark`) and Light (`html` without `.dark`)
+- **Supported Themes:** Light (default, `Archival Vellum` without `.dark`, updated per user direction at Checkpoint 3) and Dark (`Graphite Vault`, `html.dark`)
 - **Screens Behind Login:** 9 of 10 routes are wrapped in `ProtectedRoute` (`/` through `/settings`). Tested in browser via `redesign-verify/` Playwright route interception against mocked schema-faithful API fixtures (no auth code modifications, no created accounts, no real user data).
 
 ### 2. Safety & Git Status

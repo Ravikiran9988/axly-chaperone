@@ -12,7 +12,7 @@ export function ThemeProvider({ children }) {
     } catch {
       // Ignore storage failures
     }
-    return 'dark';
+    return 'light';
   });
 
   useEffect(() => {

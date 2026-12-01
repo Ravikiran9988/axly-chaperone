@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,7 +9,7 @@
       (function () {
         try {
           var saved = window.localStorage.getItem('axly_chaperone_theme');
-          var theme = saved === 'light' ? 'light' : 'dark';
+          var theme = saved === 'dark' ? 'dark' : 'light';
           var root = document.documentElement;
           if (theme === 'dark') {
             root.classList.add('dark');
