@@ -366,9 +366,9 @@ The suite contains **34 malicious** and **34 legitimate** scenarios. Coverage in
 
 Without CHAPERONE_BENCHMARK_DATABASE_URL, the runner uses an isolated temporary SQLite database. To run against PostgreSQL, set CHAPERONE_BENCHMARK_DATABASE_URL to a PostgreSQL async connection URL. The runner writes timestamped JSON/Markdown reports and updates benchmarks/results/latest_benchmark.*.
 
-### Last successful PostgreSQL benchmark baseline
+### Latest successful PostgreSQL benchmark
 
-A successful PostgreSQL 16 CI run on **December 1, 2026**, at commit 755bad4, completed all 68 scenarios using 200,000 PBKDF2 iterations and an enabled rate limiter (120 requests per 60 seconds).
+The latest verified PostgreSQL 16 CI benchmark ran on **December 1, 2026**, at commit `22b63d6`. It completed all 68 scenarios with 200,000 PBKDF2 iterations and rate limiting enabled (120 requests per 60 seconds).
 
 | Metric | Measured result |
 |---|---:|
@@ -376,35 +376,36 @@ A successful PostgreSQL 16 CI run on **December 1, 2026**, at commit 755bad4, co
 | Malicious scenarios blocked | **34 / 34** |
 | Legitimate scenarios succeeded | **34 / 34** |
 | False positives / false negatives | **0 / 0** |
-| Policy decision accuracy | **100%** (51 / 51) |
-| Outcome verification accuracy | **100%** (28 / 28) |
-| Gateway request latency | p50 45.577 ms · p95 65.232 ms |
-| Policy evaluation latency | p50 0.036 ms · p95 0.056 ms |
-| Controlled adapter latency | p50 2.065 ms · p95 3.743 ms |
+| Policy decision accuracy | **100%** |
+| Outcome verification accuracy | **100%** |
+| Gateway request latency | p50 33.691 ms · p95 78.762 ms |
+| Policy evaluation latency | p50 0.044 ms · p95 0.062 ms |
+| Controlled adapter latency | p50 1.556 ms · p95 2.973 ms |
 
-[View the successful PostgreSQL benchmark CI run](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46680653762).
+[View the successful PostgreSQL benchmark CI run](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46694001275).
 
 These results apply only to the published test scenarios and execution environment. They are not a universal security guarantee or an independent certification.
 
 ## CI verification status
 
-**Last fully inspected backend CI result:** December 1, 2026, commit c2b3a19 — [workflow run 46690420272](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46690420272). This status is a dated inspection snapshot; the badge above links to live workflow status.
+**Latest verified CI run:** December 1, 2026, commit `22b63d6` — [workflow run 46694001275](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46694001275).
 
 | Check | Result |
 |---|---|
-| Backend Ruff formatting and lint | Passed |
-| PostgreSQL Alembic migration checks | Passed |
-| Backend Pytest | 61 passed · 4 skipped · 1 failed |
-| Windows filesystem regression job | Passed |
-| Frontend tests | Passed |
-| Frontend production build | Passed |
-| Production npm dependency audit | Passed |
-| Gitleaks and tracked-secret checks | Passed |
-| PostgreSQL benchmark in that run | Skipped after the backend test failure |
+| Backend Ruff formatting and lint (including Bandit rules) | **Passed** |
+| PostgreSQL Alembic upgrade/downgrade checks | **Passed** |
+| Backend Pytest | **62 passed · 4 skipped · 0 failed** |
+| PostgreSQL security benchmark | **68 / 68 passed** |
+| Windows handle-based filesystem regression tests | **Passed** |
+| Frontend unit/integration tests | **Passed** |
+| Frontend production build | **Passed** |
+| Production npm dependency audit | **Passed** |
+| Gitleaks and tracked-secret checks | **Passed** |
+| PostgreSQL benchmark report artifact | **Uploaded** |
 
-The outstanding backend failure is test_phase1_chained_audit_integrity_concurrent_deletion_and_reordering, which raises SQLAlchemy MissingGreenlet during the PostgreSQL audit-integrity test. The latest checked run is therefore **not fully green**. The successful benchmark results above come from an earlier commit and are intentionally labelled as a baseline, not as validation of the current revision.
+The previous PostgreSQL test failure is fixed. The test now captures the audit-event UUID before rolling back a transaction, because SQLAlchemy expires ORM instances on rollback and a later implicit attribute refresh is not safe from ordinary synchronous attribute access in async code. No tests were skipped to hide the failure, and the PostgreSQL benchmark runs after the full test suite passes.
 
-The CI badge at the top links to the workflow's live status.
+The CI badge at the top links to the live workflow status.
 
 ---
 
