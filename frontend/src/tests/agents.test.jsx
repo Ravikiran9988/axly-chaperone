@@ -8,13 +8,16 @@ describe('Agent registration and one-time key security', () => {
     const user = userEvent.setup();
     const agents = [];
 
-    installMockApiAdapter(({ method, url, body }) => {
-      if (url === '/health') return { data: { status: 'ok', service: 'AXLY Chaperone', version: '0.1.0' } };
-      if (url === '/ready') return { data: { status: 'ready', service: 'AXLY Chaperone', database: 'connected' } };
-      if (method === 'GET' && url === '/api/v1/agents') {
+    const calls = installMockApiAdapter(({ method, url, body }) => {
+      // Axios can provide either a relative or absolute URL to a custom adapter.
+      // Normalize it so the registration mock cannot silently miss the request.
+      const route = new URL(url, 'http://localhost').pathname.replace(/\\/+$/, '') || '/';
+      if (route === '/health') return { data: { status: 'ok', service: 'AXLY Chaperone', version: '0.1.0' } };
+      if (route === '/ready') return { data: { status: 'ready', service: 'AXLY Chaperone', database: 'connected' } };
+      if (method === 'GET' && route === '/api/v1/agents') {
         return { data: paginated(agents) };
       }
-      if (method === 'POST' && url === '/api/v1/agents') {
+      if (method === 'POST' && route === '/api/v1/agents') {
         const created = {
           id: '11111111-1111-1111-1111-111111111111',
           name: body.name,
@@ -45,8 +48,18 @@ describe('Agent registration and one-time key security', () => {
     await user.type(within(dialog).getByLabelText(/Description/i), 'Handles invoice summaries');
     await user.click(within(dialog).getByRole('button', { name: 'Register Agent' }));
 
-    // One-time key reveal modal appears
-    expect(await screen.findByText(/Agent API Key Issued/i)).toBeInTheDocument();
+    // Confirm the registration request reached the intended mock and returned its one-time key.
+    expect(
+      calls.some(
+        ({ method, url }) =>
+          method === 'POST' &&
+          new URL(url, 'http://localhost').pathname.replace(/\\/+$/, '') === '/api/v1/agents'
+      )
+    ).toBe(true);
+    expect(agents).toHaveLength(1);
+
+    // One-time key reveal modal appears.
+    expect(await screen.findByRole('dialog', { name: /Agent API Key Issued/i })).toBeInTheDocument();
     expect(screen.getByText(/cannot be retrieved again/i)).toBeInTheDocument();
     expect(screen.getByText('axly_ag_1234567890abcdef_supersecretkeyvalue123456')).toBeInTheDocument();
 
