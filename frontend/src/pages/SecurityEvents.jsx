@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Filter, Search, ShieldAlert } from 'lucide-react';
+import { Filter, Search, ShieldAlert, X } from 'lucide-react';
 import { useAuditEventsQuery } from '../hooks/useAuditEvents';
 import { useAgentsQuery } from '../hooks/useAgents';
 import { useToolsQuery } from '../hooks/useTools';
-import { formatDateTime, shortenId } from '../utils/formatters';
+import { formatDateTime, formatShortTime, shortenId } from '../utils/formatters';
 import { redactSensitivePayload } from '../utils/redaction';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -115,114 +115,139 @@ export function SecurityEvents() {
     setPage(1);
   };
 
+  const hasFilters = Boolean(
+    searchTerm || correlationLookup || agentFilter || toolFilter || decisionFilter || timeRange !== 'all'
+  );
+
+  const clearFilters = () => {
+    setSearchTerm('');
+    setCorrelationLookup('');
+    setAgentFilter('');
+    setToolFilter('');
+    setDecisionFilter('');
+    setTimeRange('all');
+    setPage(1);
+  };
+
   const columns = [
     {
       key: 'created_at',
-      header: 'Timestamp',
+      header: 'Seq / Time',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (ev) => (
-        <span className="whitespace-nowrap tabular-nums text-[11px] text-slate-600 dark:text-slate-400">
-          {formatDateTime(ev.created_at)}
-        </span>
+        <div className="space-y-0.5 whitespace-nowrap tabular-nums">
+          <div className="text-xs font-medium text-ink" title={formatDateTime(ev.created_at)}>
+            {ev.chain_seq != null ? (
+              <span className="font-mono text-ink-secondary">#{ev.chain_seq} · </span>
+            ) : null}
+            {formatShortTime(ev.created_at)}
+          </div>
+          <div className="font-mono text-xs text-accent-text">
+            {shortenId(ev.correlation_id)}
+          </div>
+        </div>
       ),
     },
     {
       key: 'decision',
-      header: 'Severity / Decision',
+      header: 'Signal / Type',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (ev) => (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-col items-start gap-1">
           <StatusBadge value={ev.decision} />
-          <span className="rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:border-slate-700 dark:text-slate-300">
+          <span className="rounded-control border border-hairline bg-inset px-1.5 py-0.5 font-mono text-xs text-ink-secondary">
             {ev.event_type}
           </span>
         </div>
       ),
     },
     {
-      key: 'agent',
-      header: 'Agent',
+      key: 'target',
+      header: 'Agent · Tool · Resource',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (ev) => {
-        if (!ev.agent_id) {
-          return <span className="font-mono text-[11px] text-rose-500">Unauthenticated</span>;
-        }
-        const ag = agentMap.get(ev.agent_id);
+        const ag = ev.agent_id ? agentMap.get(ev.agent_id) : null;
         return (
-          <span className="text-xs font-medium text-slate-800 dark:text-slate-200">
-            {ag?.name || shortenId(ev.agent_id)}
-          </span>
+          <div className="max-w-[210px] space-y-0.5">
+            {!ev.agent_id ? (
+              <span className="block font-mono text-xs font-medium [color:var(--status-danger-fg)]">
+                Unauthenticated
+              </span>
+            ) : (
+              <span className="block truncate text-xs font-semibold text-ink">
+                {ag?.name || shortenId(ev.agent_id)}
+              </span>
+            )}
+            <div className="truncate font-mono text-xs font-medium text-ink">
+              {ev.tool_name}.{ev.action}
+            </div>
+            <p className="truncate font-mono text-xs text-ink-secondary" title={ev.resource}>
+              {ev.resource}
+            </p>
+          </div>
         );
       },
     },
     {
-      key: 'target',
-      header: 'Tool · Resource',
-      render: (ev) => (
-        <div className="max-w-xs">
-          <div className="font-mono text-[11px] font-semibold text-slate-900 dark:text-slate-100">
-            {ev.tool_name}.{ev.action}
-          </div>
-          <p className="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
-            {ev.resource}
-          </p>
-        </div>
-      ),
-    },
-    {
       key: 'verification',
       header: 'Verification / Exec',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (ev) => (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-col items-start gap-1">
           <StatusBadge value={ev.verification_status} />
           <StatusBadge value={ev.execution_status} />
         </div>
-      ),
-    },
-    {
-      key: 'correlation',
-      header: 'Correlation',
-      render: (ev) => (
-        <span className="font-mono text-[11px] text-sky-600 dark:text-sky-400">
-          {shortenId(ev.correlation_id)}
-        </span>
       ),
     },
   ];
 
   return (
     <div className="space-y-5">
-      <p className="text-xs text-slate-500 dark:text-slate-400">
+      <p className="text-sm text-ink-secondary">
         Security signal stream across authentication rejections, policy denials, suspicious validation blocks, human approvals, and verification failures.
       </p>
 
       {/* Preset Tabs */}
-      <div className="flex flex-wrap gap-1.5">
-        {PRESET_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => handlePresetChange(tab.id)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              preset === tab.id
-                ? 'bg-sky-600 text-white dark:bg-sky-500 dark:text-slate-950'
-                : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-obsidian-900 dark:text-slate-400 dark:hover:bg-obsidian-800 dark:hover:text-slate-100'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap gap-1.5 border-b border-hairline pb-3">
+        {PRESET_TABS.map((tab) => {
+          const active = preset === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => handlePresetChange(tab.id)}
+              className={`min-h-[32px] rounded-control border px-3 py-1.5 text-xs font-medium transition-colors duration-150 ease-ledger ${
+                active
+                  ? 'border-transparent bg-accent text-accent-ink font-semibold'
+                  : 'border-hairline bg-surface text-ink-secondary hover:bg-hovertint hover:text-ink'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      <Card>
-        <div className="space-y-3 border-b border-slate-200 p-4 dark:border-slate-800/80">
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+      <Card className="min-w-0">
+        <div className="space-y-3 border-b border-hairline bg-rail/40 p-4">
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+              <Search
+                className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-ink-muted"
+                aria-hidden="true"
+              />
               <input
                 type="search"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search resource or reason..."
                 aria-label="Search security events"
-                className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
+                className="h-8 w-full rounded-control border border-strong bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
               />
             </div>
 
@@ -235,7 +260,7 @@ export function SecurityEvents() {
               }}
               placeholder="Exact Correlation ID..."
               aria-label="Correlation ID lookup"
-              className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
+              className="h-8 w-full rounded-control border border-strong bg-surface px-2.5 font-mono text-xs text-ink placeholder:text-ink-muted focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
             />
 
             <select
@@ -245,7 +270,7 @@ export function SecurityEvents() {
                 setAgentFilter(e.target.value);
                 setPage(1);
               }}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
+              className="h-8 w-full rounded-control border border-strong bg-surface px-2.5 text-xs text-ink focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
             >
               <option value="">All Agents</option>
               {(agentsQuery.data?.items || []).map((a) => (
@@ -262,7 +287,7 @@ export function SecurityEvents() {
                 setToolFilter(e.target.value);
                 setPage(1);
               }}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
+              className="h-8 w-full rounded-control border border-strong bg-surface px-2.5 text-xs text-ink focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
             >
               <option value="">All Tools</option>
               {(toolsQuery.data?.items || []).map((t) => (
@@ -272,40 +297,52 @@ export function SecurityEvents() {
               ))}
             </select>
 
-            <div className="flex gap-2">
-              <select
-                aria-label="Filter by decision"
-                value={decisionFilter}
-                onChange={(e) => {
-                  setDecisionFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
-              >
-                <option value="">Decision: Any</option>
-                <option value="deny">DENY</option>
-                <option value="require_approval">REQUIRE_APPROVAL</option>
-                <option value="allow">ALLOW</option>
-              </select>
+            <select
+              aria-label="Filter by decision"
+              value={decisionFilter}
+              onChange={(e) => {
+                setDecisionFilter(e.target.value);
+                setPage(1);
+              }}
+              className="h-8 w-full rounded-control border border-strong bg-surface px-2.5 text-xs text-ink focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
+            >
+              <option value="">Decision: Any</option>
+              <option value="deny">DENY</option>
+              <option value="require_approval">REQUIRE_APPROVAL</option>
+              <option value="allow">ALLOW</option>
+            </select>
 
-              <select
-                aria-label="Filter by time range"
-                value={timeRange}
-                onChange={(e) => setTimeRange(e.target.value)}
-                className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
-              >
-                <option value="all">Time: All</option>
-                <option value="1h">Last 1h</option>
-                <option value="24h">Last 24h</option>
-                <option value="7d">Last 7d</option>
-              </select>
+            <select
+              aria-label="Filter by time range"
+              value={timeRange}
+              onChange={(e) => setTimeRange(e.target.value)}
+              className="h-8 w-full rounded-control border border-strong bg-surface px-2.5 text-xs text-ink focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
+            >
+              <option value="all">Time: All</option>
+              <option value="1h">Last 1h</option>
+              <option value="24h">Last 24h</option>
+              <option value="7d">Last 7d</option>
+            </select>
+
+            <div className="flex items-center justify-between gap-2 sm:col-span-2">
+              <span className="text-xs font-medium tabular-nums text-ink-secondary">
+                {filteredItems.length} signal{filteredItems.length === 1 ? '' : 's'} shown
+              </span>
+              {hasFilters && (
+                <Button variant="ghost" size="xs" onClick={clearFilters}>
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  Clear
+                </Button>
+              )}
             </div>
           </div>
 
           {timeRange !== 'all' && (
-            <p className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-              <Filter className="h-3 w-3" />
-              Time-range filter applies client-side to the fetched page (backend audit API does not yet expose start/end date query parameters).
+            <p className="flex items-center gap-1.5 text-xs text-ink-secondary">
+              <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                Time-range filter applies client-side to the fetched page (backend audit API does not yet expose start/end date query parameters).
+              </span>
             </p>
           )}
         </div>
@@ -317,13 +354,6 @@ export function SecurityEvents() {
           error={eventsQuery.error}
           onRetry={() => eventsQuery.refetch()}
           onRowClick={(ev) => setSelectedEvent(ev)}
-          rowClassName={(ev) =>
-            ev.decision === 'deny' || ev.verification_status === 'failed'
-              ? 'border-l-4 border-l-rose-500 bg-rose-50/20 dark:bg-rose-500/[0.03]'
-              : ev.decision === 'require_approval'
-                ? 'border-l-4 border-l-amber-500'
-                : 'border-l-4 border-l-emerald-500'
-          }
           emptyIcon={ShieldAlert}
           emptyTitle="No matching security events"
           emptyDescription="No security events matched the active filters."
@@ -352,39 +382,56 @@ export function SecurityEvents() {
               <StatusBadge value={selectedEvent.verification_status} />
             </div>
 
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-obsidian-950">
-              <p className="font-semibold text-slate-900 dark:text-slate-100">Reason</p>
-              <p className="mt-1 text-slate-700 dark:text-slate-300">{selectedEvent.reason}</p>
+            <div className="rounded-panel border border-hairline bg-inset p-4">
+              <p className="font-semibold text-ink">Reason</p>
+              <p className="mt-1 text-ink">{selectedEvent.reason}</p>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <span className="text-slate-500 dark:text-slate-400">Correlation ID</span>
-                <div className="mt-0.5 flex items-center gap-1.5 font-mono">
+            <div className="grid gap-3 rounded-panel border border-hairline bg-surface p-4 sm:grid-cols-2">
+              <div className="min-w-0">
+                <span className="text-ink-secondary">Correlation ID</span>
+                <div className="mt-0.5 flex items-center gap-1.5 font-mono text-ink">
                   <span className="break-all">{selectedEvent.correlation_id}</span>
                   <CopyButton value={selectedEvent.correlation_id} label="CID" iconOnly />
                 </div>
               </div>
               <div>
-                <span className="text-slate-500 dark:text-slate-400">Timestamp</span>
-                <p className="mt-0.5 tabular-nums">{formatDateTime(selectedEvent.created_at)}</p>
-              </div>
-              <div>
-                <span className="text-slate-500 dark:text-slate-400">Tool & Action</span>
-                <p className="mt-0.5 font-mono">
-                  {selectedEvent.tool_name}.{selectedEvent.action}
+                <span className="text-ink-secondary">Timestamp &amp; Chain</span>
+                <p className="mt-0.5 tabular-nums text-ink">
+                  {formatDateTime(selectedEvent.created_at)}
+                  {selectedEvent.chain_seq != null ? ` · #${selectedEvent.chain_seq}` : ''}
                 </p>
               </div>
               <div>
-                <span className="text-slate-500 dark:text-slate-400">Resource</span>
-                <p className="mt-0.5 break-all font-mono">{selectedEvent.resource}</p>
+                <span className="text-ink-secondary">Tool &amp; Action</span>
+                <p className="mt-0.5 font-mono font-medium text-ink">
+                  {selectedEvent.tool_name}.{selectedEvent.action}
+                </p>
               </div>
+              <div className="min-w-0">
+                <span className="text-ink-secondary">Resource</span>
+                <p className="mt-0.5 break-all font-mono text-ink">{selectedEvent.resource}</p>
+              </div>
+              {selectedEvent.policy_id && (
+                <div>
+                  <span className="text-ink-secondary">Policy Rule</span>
+                  <p className="mt-0.5 font-mono text-ink">
+                    {shortenId(selectedEvent.policy_id)} (v{selectedEvent.policy_version ?? '—'})
+                  </p>
+                </div>
+              )}
+              {selectedEvent.reviewer_id && (
+                <div>
+                  <span className="text-ink-secondary">Reviewer</span>
+                  <p className="mt-0.5 font-mono text-ink">{selectedEvent.reviewer_id}</p>
+                </div>
+              )}
             </div>
 
             {selectedEvent.policy_metadata && (
               <div>
-                <h4 className="font-semibold text-slate-900 dark:text-slate-100">Policy Metadata</h4>
-                <pre className="mt-1 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] dark:border-slate-800 dark:bg-obsidian-950">
+                <h4 className="font-semibold text-ink">Policy Metadata</h4>
+                <pre className="mt-1 overflow-auto rounded-control border border-hairline bg-inset p-3 font-mono text-xs text-ink">
                   {JSON.stringify(redactSensitivePayload(selectedEvent.policy_metadata), null, 2)}
                 </pre>
               </div>
@@ -392,21 +439,41 @@ export function SecurityEvents() {
 
             {selectedEvent.execution_metadata && (
               <div>
-                <h4 className="font-semibold text-slate-900 dark:text-slate-100">
-                  Execution Metadata
-                </h4>
-                <pre className="mt-1 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] dark:border-slate-800 dark:bg-obsidian-950">
+                <h4 className="font-semibold text-ink">Execution Metadata</h4>
+                <pre className="mt-1 overflow-auto rounded-control border border-hairline bg-inset p-3 font-mono text-xs text-ink">
                   {JSON.stringify(redactSensitivePayload(selectedEvent.execution_metadata), null, 2)}
                 </pre>
               </div>
             )}
 
-            <div className="pt-2">
-              <Link to={`/audit-logs?correlation_id=${encodeURIComponent(selectedEvent.correlation_id)}`}>
+            {selectedEvent.record_hash && (
+              <div>
+                <h4 className="font-semibold text-ink">Record Hash Digest</h4>
+                <div className="mt-1 flex items-center justify-between gap-2 rounded-control border border-hairline bg-inset px-2.5 py-1.5">
+                  <code className="min-w-0 break-all font-mono text-xs text-ink">
+                    {selectedEvent.record_hash}
+                  </code>
+                  <CopyButton value={selectedEvent.record_hash} label="Record Hash" iconOnly />
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2 pt-2">
+              <Link
+                to={`/audit-logs?correlation_id=${encodeURIComponent(selectedEvent.correlation_id)}`}
+                className="flex-1"
+              >
                 <Button size="sm" className="w-full">
                   Open Full Correlation Timeline in Audit Logs
                 </Button>
               </Link>
+              {selectedEvent.approval_id && (
+                <Link to={`/approvals?highlight=${selectedEvent.approval_id}`}>
+                  <Button size="sm" variant="outline">
+                    View Approval Ticket
+                  </Button>
+                </Link>
+              )}
             </div>
           </div>
         )}
