@@ -7,8 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from app.adapters import file_adapter
-
+import app.adapters.file_adapter as file_adapter
 import pytest
 
 
