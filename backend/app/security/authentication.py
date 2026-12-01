@@ -137,14 +137,14 @@ async def authenticate_admin(
 
     configured_key = settings.get_admin_api_key()
     if x_admin_key is not None:
-        if configured_key is None:
-            raise AdminBootstrapError(
-                "Administrative API key is not configured. Set CHAPERONE_ADMIN_API_KEY before use."
-            )
         if not settings.allow_admin_api_key_header:
             raise AuthorizationError(
-                "Header-based X-Admin-Key access is disabled; sign in using session cookies.",
+                "Header-based X-Admin-Key access is disabled; sign in using a named administrator account.",
                 code="ADMIN_KEY_HEADER_DISABLED",
+            )
+        if configured_key is None:
+            raise AdminBootstrapError(
+                "Administrative API key is not configured. Use a named administrator account."
             )
         if not verify_admin_key(x_admin_key, configured_key):
             raise AuthenticationError(
