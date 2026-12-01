@@ -9,67 +9,96 @@ import {
   YAxis,
 } from 'recharts';
 import { CheckSquare } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/Card';
-import { EmptyState } from '../ui/EmptyState';
-import { Skeleton } from '../ui/Skeleton';
+import { ChartCard } from './ChartCard';
+import { useChartTheme } from '../../hooks/useChartTheme';
+import { formatNumber } from '../../utils/formatters';
 
-const APPROVAL_COLORS = {
-  PENDING: '#f59e0b',
-  EXECUTED: '#10b981',
-  APPROVED: '#38bdf8',
-  REJECTED: '#f43f5e',
-  EXPIRED: '#64748b',
-  FAILED: '#e11d48',
-};
-
-export function ApprovalActivityChart({ data = [], isLoading = false }) {
+export function ApprovalActivityChart({ data = [], isLoading = false, error = null, onRetry }) {
+  const chartTheme = useChartTheme();
   const total = data.reduce((acc, item) => acc + (item.count || 0), 0);
 
+  const colorByStatus = {
+    PENDING: chartTheme.warn,
+    EXECUTED: chartTheme.allow,
+    APPROVED: chartTheme.info,
+    REJECTED: chartTheme.danger,
+    EXPIRED: chartTheme.neutral,
+    FAILED: chartTheme.critical,
+  };
+
   return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle>Approval Activity</CardTitle>
-          <CardDescription>Human-in-the-loop approval lifecycle breakdown</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <Skeleton className="h-56 w-full" />
-        ) : total === 0 ? (
-          <EmptyState
-            icon={CheckSquare}
-            title="No approval requests yet"
-            description="Sensitive actions gated by REQUIRE_APPROVAL policies will populate this chart."
-            className="py-10"
-          />
-        ) : (
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.25} />
-                <XAxis dataKey="status" tick={{ fontSize: 10, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                <Tooltip
-                  cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
-                  contentStyle={{
-                    backgroundColor: '#0f172a',
-                    borderColor: '#334155',
-                    borderRadius: '6px',
-                    fontSize: '12px',
-                    color: '#f8fafc',
-                  }}
+    <ChartCard
+      title="Approval Activity"
+      description="Human-in-the-loop approval lifecycle breakdown"
+      isLoading={isLoading}
+      error={error}
+      onRetry={onRetry}
+      isEmpty={total === 0}
+      emptyIcon={CheckSquare}
+      emptyTitle="No approval requests yet"
+      emptyDescription="Sensitive actions gated by REQUIRE_APPROVAL policies will populate this chart."
+      footer={
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 tabular-nums">
+          {data
+            .filter((entry) => entry.count > 0)
+            .map((entry) => (
+              <span key={entry.status} className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2.5 w-2.5 rounded-sm"
+                  style={{ backgroundColor: colorByStatus[entry.status] || chartTheme.neutral }}
+                  aria-hidden="true"
                 />
-                <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={44}>
-                  {data.map((entry) => (
-                    <Cell key={entry.status} fill={APPROVAL_COLORS[entry.status] || '#64748b'} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+                <span className="font-mono text-ink-secondary">{entry.status}:</span>
+                <span className="font-semibold text-ink">{formatNumber(entry.count)}</span>
+              </span>
+            ))}
+        </div>
+      }
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} layout="vertical" margin={{ top: 8, right: 16, left: 4, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.grid} horizontal={false} />
+          <XAxis
+            type="number"
+            allowDecimals={false}
+            tick={{ fontSize: 12, fill: chartTheme.axis }}
+            axisLine={false}
+            tickLine={false}
+          />
+          <YAxis
+            dataKey="status"
+            type="category"
+            width={88}
+            tick={{ fontSize: 12, fill: chartTheme.axis }}
+            axisLine={false}
+            tickLine={false}
+          />
+          <Tooltip
+            cursor={{ fill: chartTheme.cursor }}
+            contentStyle={{
+              backgroundColor: chartTheme.tooltipBg,
+              borderColor: chartTheme.tooltipBorder,
+              borderRadius: '4px',
+              fontSize: '12px',
+              color: chartTheme.tooltipFg,
+            }}
+          />
+          <Bar
+            dataKey="count"
+            name="Requests"
+            radius={[0, 4, 4, 0]}
+            maxBarSize={24}
+            isAnimationActive={false}
+          >
+            {data.map((entry) => (
+              <Cell
+                key={entry.status}
+                fill={colorByStatus[entry.status] || chartTheme.neutral}
+              />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartCard>
   );
 }

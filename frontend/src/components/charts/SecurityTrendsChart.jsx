@@ -9,80 +9,101 @@ import {
   YAxis,
 } from 'recharts';
 import { Activity } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/Card';
-import { EmptyState } from '../ui/EmptyState';
-import { Skeleton } from '../ui/Skeleton';
+import { ChartCard } from './ChartCard';
+import { useChartTheme } from '../../hooks/useChartTheme';
 
-export function SecurityTrendsChart({ data = [], isLoading = false, scopeLabel }) {
+export function SecurityTrendsChart({
+  data = [],
+  isLoading = false,
+  error = null,
+  onRetry,
+  scopeLabel,
+}) {
+  const chartTheme = useChartTheme();
+
   return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle>Security Event Trends</CardTitle>
-          <CardDescription>
-            {scopeLabel || 'Chronological decision activity derived from audit trail timestamps'}
-          </CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <Skeleton className="h-56 w-full" />
-        ) : data.length === 0 ? (
-          <EmptyState
-            icon={Activity}
-            title="Insufficient historical trend data"
-            description="Chronological event trends will render once gateway audit activity is recorded."
-            className="py-10"
+    <ChartCard
+      title="Security Event Trends"
+      description={scopeLabel || 'Chronological decision activity derived from audit trail timestamps'}
+      isLoading={isLoading}
+      error={error}
+      onRetry={onRetry}
+      isEmpty={data.length === 0}
+      emptyIcon={Activity}
+      emptyTitle="Insufficient historical trend data"
+      emptyDescription="Chronological event trends will render once gateway audit activity is recorded."
+      footer={
+        <span>
+          Ordered UTC time buckets ({data.length} {data.length === 1 ? 'interval' : 'intervals'})
+        </span>
+      }
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart data={data} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.grid} vertical={false} />
+          <XAxis
+            dataKey="bucket"
+            tick={{ fontSize: 12, fill: chartTheme.axis }}
+            minTickGap={20}
+            interval="preserveStartEnd"
+            axisLine={false}
+            tickLine={false}
           />
-        ) : (
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={data} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.25} />
-                <XAxis dataKey="bucket" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#0f172a',
-                    borderColor: '#334155',
-                    borderRadius: '6px',
-                    fontSize: '12px',
-                    color: '#f8fafc',
-                  }}
-                />
-                <Legend wrapperStyle={{ fontSize: '11px' }} />
-                <Area
-                  type="monotone"
-                  dataKey="allow"
-                  name="Allow"
-                  stroke="#10b981"
-                  fill="#10b981"
-                  fillOpacity={0.16}
-                  strokeWidth={2}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="require_approval"
-                  name="Approval"
-                  stroke="#f59e0b"
-                  fill="#f59e0b"
-                  fillOpacity={0.16}
-                  strokeWidth={2}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="deny"
-                  name="Deny"
-                  stroke="#f43f5e"
-                  fill="#f43f5e"
-                  fillOpacity={0.18}
-                  strokeWidth={2}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+          <YAxis
+            allowDecimals={false}
+            tick={{ fontSize: 12, fill: chartTheme.axis }}
+            axisLine={false}
+            tickLine={false}
+          />
+          <Tooltip
+            contentStyle={{
+              backgroundColor: chartTheme.tooltipBg,
+              borderColor: chartTheme.tooltipBorder,
+              borderRadius: '4px',
+              fontSize: '12px',
+              color: chartTheme.tooltipFg,
+            }}
+          />
+          <Legend
+            formatter={(value) => (
+              <span style={{ color: chartTheme.axis, fontSize: '12px' }}>{value}</span>
+            )}
+          />
+          <Area
+            type="linear"
+            dataKey="allow"
+            name="Allow"
+            stroke={chartTheme.allow}
+            fill={chartTheme.allow}
+            fillOpacity={0.14}
+            strokeWidth={2}
+            dot={{ r: 2.5 }}
+            isAnimationActive={false}
+          />
+          <Area
+            type="linear"
+            dataKey="require_approval"
+            name="Approval"
+            stroke={chartTheme.warn}
+            fill={chartTheme.warn}
+            fillOpacity={0.14}
+            strokeWidth={2}
+            dot={{ r: 2.5 }}
+            isAnimationActive={false}
+          />
+          <Area
+            type="linear"
+            dataKey="deny"
+            name="Deny"
+            stroke={chartTheme.danger}
+            fill={chartTheme.danger}
+            fillOpacity={0.16}
+            strokeWidth={2}
+            dot={{ r: 2.5 }}
+            isAnimationActive={false}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </ChartCard>
   );
 }

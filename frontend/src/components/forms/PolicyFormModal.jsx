@@ -140,27 +140,23 @@ export function PolicyFormModal({
     >
       <form id="policy-form" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         {isEdit ? (
-          <div className="grid gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-obsidian-950 sm:grid-cols-3">
-            <div>
-              <span className="text-slate-500 dark:text-slate-400">Policy Name</span>
-              <p className="mt-0.5 font-medium text-slate-900 dark:text-slate-100">
-                {initialPolicy.name}
-              </p>
+          <div className="grid gap-3 rounded-panel border border-hairline bg-inset p-3.5 text-xs sm:grid-cols-3">
+            <div className="min-w-0">
+              <span className="text-ink-secondary">Policy Name</span>
+              <p className="mt-0.5 truncate font-semibold text-ink">{initialPolicy.name}</p>
             </div>
-            <div>
-              <span className="text-slate-500 dark:text-slate-400">Agent Association</span>
-              <p className="mt-0.5 font-mono text-slate-900 dark:text-slate-100">
+            <div className="min-w-0">
+              <span className="text-ink-secondary">Agent Association</span>
+              <p className="mt-0.5 truncate font-mono text-ink">
                 {initialPolicy.agent_id
                   ? agents.find((a) => a.id === initialPolicy.agent_id)?.name ||
                     initialPolicy.agent_id
                   : 'Global (All Agents)'}
               </p>
             </div>
-            <div>
-              <span className="text-slate-500 dark:text-slate-400">Target Tool</span>
-              <p className="mt-0.5 font-mono text-slate-900 dark:text-slate-100">
-                {initialPolicy.tool_name}
-              </p>
+            <div className="min-w-0">
+              <span className="text-ink-secondary">Target Tool</span>
+              <p className="mt-0.5 truncate font-mono text-ink">{initialPolicy.tool_name}</p>
             </div>
           </div>
         ) : (
@@ -203,14 +199,14 @@ export function PolicyFormModal({
               {...register('action')}
             />
             {toolSpec && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">Quick fill:</span>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <span className="text-xs text-ink-secondary">Quick fill:</span>
                 {[...toolSpec.supportedActions, '*'].map((act) => (
                   <button
                     key={act}
                     type="button"
                     onClick={() => setValue('action', act, { shouldValidate: true })}
-                    className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-obsidian-800 dark:text-slate-300 dark:hover:bg-obsidian-700"
+                    className="rounded-control border border-hairline bg-inset px-2 py-0.5 font-mono text-xs text-ink hover:bg-hovertint"
                   >
                     {act}
                   </button>
@@ -228,14 +224,14 @@ export function PolicyFormModal({
               {...register('resource_scope')}
             />
             {toolSpec && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">Examples:</span>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <span className="text-xs text-ink-secondary">Examples:</span>
                 {toolSpec.exampleResources.map((ex) => (
                   <button
                     key={ex}
                     type="button"
                     onClick={() => setValue('resource_scope', ex, { shouldValidate: true })}
-                    className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-obsidian-800 dark:text-slate-300 dark:hover:bg-obsidian-700"
+                    className="rounded-control border border-hairline bg-inset px-2 py-0.5 font-mono text-xs text-ink hover:bg-hovertint"
                   >
                     {ex}
                   </button>
@@ -271,18 +267,18 @@ export function PolicyFormModal({
           {...register('description')}
         />
 
-        <label className="flex cursor-pointer items-center gap-2.5 rounded-md border border-slate-200 p-3 text-xs text-slate-700 dark:border-slate-800 dark:text-slate-300">
+        <label className="flex cursor-pointer items-center gap-2.5 rounded-control border border-hairline bg-inset p-3 text-xs font-medium text-ink">
           <input
             type="checkbox"
-            className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 dark:border-slate-700 dark:bg-obsidian-950"
+            className="h-4 w-4 rounded border-strong accent-[rgb(var(--accent-solid))]"
             {...register('enabled')}
           />
           <span>Policy enabled</span>
         </label>
 
         {watchedDecision === 'require_approval' && (
-          <div className="flex items-start gap-2.5 rounded-md border border-sky-200 bg-sky-50/70 p-3 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+          <div className="flex items-start gap-2.5 rounded-panel border status-badge-info p-3 text-xs">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <p>
               <strong>Precedence guarantee:</strong> Human approval can only authorize{' '}
               <code>REQUIRE_APPROVAL</code> decisions. It can never override an explicit{' '}
@@ -294,9 +290,9 @@ export function PolicyFormModal({
         {broadWarnings.length > 0 && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+            className="flex items-start gap-2.5 rounded-panel border status-badge-warning p-3 text-xs"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-semibold">Broad Permission Warning</p>
               <ul className="list-disc space-y-0.5 pl-4">
@@ -309,7 +305,7 @@ export function PolicyFormModal({
         )}
 
         {activeMutation.isError && (
-          <p className="rounded border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300" role="alert">
+          <p className="rounded-control border status-badge-danger px-3 py-2 text-xs font-medium" role="alert">
             {activeMutation.error?.message}
           </p>
         )}

@@ -1,8 +1,20 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Eye, EyeOff, KeyRound, Lock, Moon, ShieldCheck, Sun, UserCheck, Wifi, WifiOff } from 'lucide-react';
+import {
+  AlertCircle,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Moon,
+  ShieldCheck,
+  Sun,
+  UserCheck,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useHealthQuery, useReadinessQuery } from '../hooks/useHealth';
@@ -26,6 +38,14 @@ export function Login() {
   const [authError, setAuthError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const credentialsTabRef = useRef(null);
+  const bootstrapTabRef = useRef(null);
+  const idPrefix = useId();
+  const credentialsTabId = `${idPrefix}-tab-credentials`;
+  const bootstrapTabId = `${idPrefix}-tab-bootstrap`;
+  const credentialsPanelId = `${idPrefix}-panel-credentials`;
+  const bootstrapPanelId = `${idPrefix}-panel-bootstrap`;
+
   const credentialsForm = useForm({
     resolver: zodResolver(loginCredentialsSchema),
     defaultValues: { username: '', password: '' },
@@ -38,6 +58,25 @@ export function Login() {
 
   const apiConnected = healthQuery.isSuccess && healthQuery.data?.status === 'ok';
   const dbReady = readinessQuery.isSuccess && readinessQuery.data?.database === 'connected';
+
+  const switchTab = (nextTab) => {
+    setLoginTab(nextTab);
+    setAuthError(null);
+    setShowSecret(false);
+  };
+
+  const handleTabKeyDown = (event) => {
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft' || event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      let nextTab = loginTab;
+      if (event.key === 'Home') nextTab = 'credentials';
+      else if (event.key === 'End') nextTab = 'bootstrap';
+      else nextTab = loginTab === 'credentials' ? 'bootstrap' : 'credentials';
+      switchTab(nextTab);
+      if (nextTab === 'credentials') credentialsTabRef.current?.focus();
+      else bootstrapTabRef.current?.focus();
+    }
+  };
 
   const onSubmitCredentials = async (values) => {
     setAuthError(null);
@@ -74,57 +113,72 @@ export function Login() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col justify-between bg-slate-50 px-4 py-8 dark:bg-obsidian-950">
-      <div className="mx-auto flex w-full max-w-md items-center justify-between">
+    <div className="flex min-h-screen flex-col justify-between bg-canvas px-4 py-8 text-ink">
+      <header className="mx-auto flex w-full max-w-md items-center justify-between gap-4">
         <BrandLogo />
         <button
           type="button"
           onClick={toggleTheme}
           aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-          className="rounded-md border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-obsidian-900 dark:text-slate-300 dark:hover:bg-obsidian-800"
+          title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+          className="flex h-9 w-9 items-center justify-center rounded-control border border-strong bg-surface text-ink-secondary transition-colors duration-150 ease-ledger hover:bg-hovertint hover:text-ink"
         >
-          {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          {theme === 'dark' ? (
+            <Sun className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <Moon className="h-4 w-4" aria-hidden="true" />
+          )}
         </button>
-      </div>
+      </header>
 
-      <main className="mx-auto w-full max-w-md">
-        <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800/80 dark:bg-obsidian-900 sm:p-8">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h1 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+      <main id="main-content" className="mx-auto my-6 w-full max-w-md">
+        <div className="rounded-panel border border-strong bg-surface p-6 shadow-floating sm:p-8">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-[22px] font-semibold leading-tight tracking-tight text-ink">
                 Administrator Sign In
               </h1>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-1.5 text-xs text-ink-secondary">
                 Authenticate for a short-lived HttpOnly governance session.
               </p>
             </div>
-            <div className="flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-obsidian-850 dark:text-slate-300">
-              <Lock className="h-4 w-4" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-hairline bg-inset text-ink-secondary">
+              <Lock className="h-4 w-4" aria-hidden="true" />
             </div>
           </div>
 
-          <div className="mt-4 flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-800 dark:bg-obsidian-950">
-            <span className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-              {apiConnected ? (
-                <Wifi className="h-3.5 w-3.5 text-emerald-500" />
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline bg-inset px-3 py-2 text-xs">
+            <span className="flex items-center gap-2 text-ink-secondary">
+              {healthQuery.isLoading ? (
+                <Wifi className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+              ) : apiConnected ? (
+                <Wifi className="h-3.5 w-3.5 [color:var(--status-allow-fg)]" aria-hidden="true" />
               ) : (
-                <WifiOff className="h-3.5 w-3.5 text-rose-500" />
+                <WifiOff className="h-3.5 w-3.5 [color:var(--status-danger-fg)]" aria-hidden="true" />
               )}
-              {healthQuery.isLoading
-                ? 'Checking gateway connectivity...'
-                : apiConnected
-                  ? `Gateway v${healthQuery.data.version} online`
-                  : 'Gateway unreachable'}
+              <span>
+                {healthQuery.isLoading
+                  ? 'Checking gateway connectivity...'
+                  : apiConnected
+                    ? `Gateway v${healthQuery.data.version} online`
+                    : 'Gateway unreachable'}
+              </span>
             </span>
             {apiConnected && (
               <span
                 className={
-                  dbReady
-                    ? 'font-medium text-emerald-600 dark:text-emerald-400'
-                    : 'font-medium text-amber-600 dark:text-amber-400'
+                  readinessQuery.isLoading
+                    ? 'font-medium text-ink-secondary'
+                    : dbReady
+                      ? 'font-medium [color:var(--status-allow-fg)]'
+                      : 'font-medium [color:var(--status-warn-fg)]'
                 }
               >
-                {dbReady ? 'DB Ready' : 'DB Unavailable'}
+                {readinessQuery.isLoading
+                  ? 'Checking DB...'
+                  : dbReady
+                    ? 'DB Ready'
+                    : 'DB Unavailable'}
               </span>
             )}
           </div>
@@ -133,40 +187,44 @@ export function Login() {
           <div
             role="tablist"
             aria-label="Authentication method"
-            className="mt-4 grid grid-cols-2 rounded-md border border-slate-200 bg-slate-100 p-0.5 text-xs dark:border-slate-800 dark:bg-obsidian-950"
+            className="mt-4 grid grid-cols-2 gap-1 rounded-control border border-hairline bg-rail p-1 text-xs"
           >
             <button
+              ref={credentialsTabRef}
+              id={credentialsTabId}
               type="button"
               role="tab"
               aria-selected={loginTab === 'credentials'}
-              onClick={() => {
-                setLoginTab('credentials');
-                setAuthError(null);
-              }}
-              className={`flex items-center justify-center gap-1.5 rounded px-2.5 py-1.5 font-medium transition-colors ${
+              aria-controls={credentialsPanelId}
+              tabIndex={loginTab === 'credentials' ? 0 : -1}
+              onClick={() => switchTab('credentials')}
+              onKeyDown={handleTabKeyDown}
+              className={`flex min-h-[32px] items-center justify-center gap-1.5 rounded-control px-2.5 py-1.5 font-medium transition-colors duration-150 ease-ledger ${
                 loginTab === 'credentials'
-                  ? 'bg-white text-slate-900 shadow-sm dark:bg-obsidian-800 dark:text-slate-100'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                  ? 'border border-hairline bg-surface text-ink font-semibold'
+                  : 'border border-transparent text-ink-secondary hover:text-ink'
               }`}
             >
-              <UserCheck className="h-3.5 w-3.5" />
+              <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
               Admin Account
             </button>
             <button
+              ref={bootstrapTabRef}
+              id={bootstrapTabId}
               type="button"
               role="tab"
               aria-selected={loginTab === 'bootstrap'}
-              onClick={() => {
-                setLoginTab('bootstrap');
-                setAuthError(null);
-              }}
-              className={`flex items-center justify-center gap-1.5 rounded px-2.5 py-1.5 font-medium transition-colors ${
+              aria-controls={bootstrapPanelId}
+              tabIndex={loginTab === 'bootstrap' ? 0 : -1}
+              onClick={() => switchTab('bootstrap')}
+              onKeyDown={handleTabKeyDown}
+              className={`flex min-h-[32px] items-center justify-center gap-1.5 rounded-control px-2.5 py-1.5 font-medium transition-colors duration-150 ease-ledger ${
                 loginTab === 'bootstrap'
-                  ? 'bg-white text-slate-900 shadow-sm dark:bg-obsidian-800 dark:text-slate-100'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                  ? 'border border-hairline bg-surface text-ink font-semibold'
+                  : 'border border-transparent text-ink-secondary hover:text-ink'
               }`}
             >
-              <KeyRound className="h-3.5 w-3.5" />
+              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
               Bootstrap Key
             </button>
           </div>
@@ -174,9 +232,9 @@ export function Login() {
           {sessionNotice && (
             <div
               role="status"
-              className="mt-4 flex items-start gap-2.5 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+              className="mt-4 flex items-start gap-2.5 rounded-control border p-3 text-xs status-badge-warning"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <p>{sessionNotice.message}</p>
             </div>
           )}
@@ -184,89 +242,109 @@ export function Login() {
           {authError && (
             <div
               role="alert"
-              className="mt-4 flex items-start gap-2.5 rounded-md border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
+              className="mt-4 flex items-start gap-2.5 rounded-control border p-3 text-xs status-badge-danger"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <p>{authError}</p>
             </div>
           )}
 
           {loginTab === 'credentials' ? (
-            <form
-              onSubmit={credentialsForm.handleSubmit(onSubmitCredentials)}
-              className="mt-4 space-y-4"
-              noValidate
+            <div
+              id={credentialsPanelId}
+              role="tabpanel"
+              aria-labelledby={credentialsTabId}
             >
-              <Input
-                label="Administrator Username"
-                type="text"
-                autoComplete="username"
-                placeholder="e.g. secops-lead"
-                error={credentialsForm.formState.errors.username?.message}
-                {...credentialsForm.register('username')}
-              />
-
-              <div className="relative">
+              <form
+                onSubmit={credentialsForm.handleSubmit(onSubmitCredentials)}
+                className="mt-4 space-y-4"
+                noValidate
+              >
                 <Input
-                  label="Password"
-                  type={showSecret ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  placeholder="Enter account password"
-                  error={credentialsForm.formState.errors.password?.message}
-                  className="pr-10"
-                  {...credentialsForm.register('password')}
+                  label="Administrator Username"
+                  type="text"
+                  autoComplete="username"
+                  placeholder="e.g. secops-lead"
+                  error={credentialsForm.formState.errors.username?.message}
+                  {...credentialsForm.register('username')}
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowSecret((prev) => !prev)}
-                  aria-label={showSecret ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-[30px] rounded p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                >
-                  {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
 
-              <Button type="submit" className="w-full" isLoading={submitting}>
-                <ShieldCheck className="h-4 w-4" />
-                Sign In with Session Cookie
-              </Button>
-            </form>
+                <div className="relative">
+                  <Input
+                    label="Password"
+                    type={showSecret ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    placeholder="Enter account password"
+                    error={credentialsForm.formState.errors.password?.message}
+                    className="pr-10"
+                    {...credentialsForm.register('password')}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowSecret((prev) => !prev)}
+                    aria-label={showSecret ? 'Hide password' : 'Show password'}
+                    className="absolute right-1.5 top-[27px] flex h-8 w-8 items-center justify-center rounded-control text-ink-secondary transition-colors duration-150 hover:bg-hovertint hover:text-ink"
+                  >
+                    {showSecret ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+
+                <Button type="submit" className="w-full" isLoading={submitting}>
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  Sign In with Session Cookie
+                </Button>
+              </form>
+            </div>
           ) : (
-            <form
-              onSubmit={bootstrapForm.handleSubmit(onSubmitBootstrap)}
-              className="mt-4 space-y-4"
-              noValidate
+            <div
+              id={bootstrapPanelId}
+              role="tabpanel"
+              aria-labelledby={bootstrapTabId}
             >
-              <div className="relative">
-                <Input
-                  label="Bootstrap Admin Key"
-                  type={showSecret ? 'text' : 'password'}
-                  mono
-                  autoComplete="current-password"
-                  placeholder="axly_adm_..."
-                  hint="Exchanges the single-admin dev/demo key once for a short-lived HttpOnly cookie session."
-                  error={bootstrapForm.formState.errors.adminKey?.message}
-                  className="pr-10"
-                  {...bootstrapForm.register('adminKey')}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowSecret((prev) => !prev)}
-                  aria-label={showSecret ? 'Hide bootstrap key' : 'Show bootstrap key'}
-                  className="absolute right-2.5 top-[30px] rounded p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                >
-                  {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+              <form
+                onSubmit={bootstrapForm.handleSubmit(onSubmitBootstrap)}
+                className="mt-4 space-y-4"
+                noValidate
+              >
+                <div className="relative">
+                  <Input
+                    label="Bootstrap Admin Key"
+                    type={showSecret ? 'text' : 'password'}
+                    mono
+                    autoComplete="current-password"
+                    placeholder="axly_adm_..."
+                    hint="Exchanges the single-admin dev/demo key once for a short-lived HttpOnly cookie session."
+                    error={bootstrapForm.formState.errors.adminKey?.message}
+                    className="pr-10"
+                    {...bootstrapForm.register('adminKey')}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowSecret((prev) => !prev)}
+                    aria-label={showSecret ? 'Hide bootstrap key' : 'Show bootstrap key'}
+                    className="absolute right-1.5 top-[27px] flex h-8 w-8 items-center justify-center rounded-control text-ink-secondary transition-colors duration-150 hover:bg-hovertint hover:text-ink"
+                  >
+                    {showSecret ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
 
-              <Button type="submit" className="w-full" isLoading={submitting}>
-                <ShieldCheck className="h-4 w-4" />
-                Authenticate Session
-              </Button>
-            </form>
+                <Button type="submit" className="w-full" isLoading={submitting}>
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  Authenticate Session
+                </Button>
+              </form>
+            </div>
           )}
 
-          <div className="mt-5 border-t border-slate-200 pt-4 text-[11px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <div className="mt-5 border-t border-hairline pt-4 text-xs leading-relaxed text-ink-secondary">
             Authentication issues a server-managed <code>HttpOnly</code>, <code>SameSite</code>{' '}
             session cookie protected by <code>X-CSRF-Token</code>. Reviewer identity is derived
             strictly server-side — never stored in <code>localStorage</code>.
@@ -274,7 +352,7 @@ export function Login() {
         </div>
       </main>
 
-      <footer className="mx-auto w-full max-w-md text-center text-[11px] text-slate-500 dark:text-slate-500">
+      <footer className="mx-auto w-full max-w-md text-center text-xs font-medium text-ink-secondary">
         AXLY Chaperone · Safe autonomy. Human control.
       </footer>
     </div>

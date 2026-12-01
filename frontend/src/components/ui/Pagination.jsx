@@ -8,35 +8,35 @@ export function Pagination({ page, totalPages, total, pageSize, onPageChange }) 
   const end = Math.min(page * pageSize, total);
 
   return (
-    <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-200 px-5 py-3 text-xs text-slate-500 dark:border-slate-800/80 dark:text-slate-400 sm:flex-row">
+    <div className="flex flex-col items-center justify-between gap-3 border-t border-hairline px-5 py-3 text-xs text-ink-secondary sm:flex-row">
       <div className="tabular-nums">
-        Showing <span className="font-medium text-slate-900 dark:text-slate-200">{start}</span>–
-        <span className="font-medium text-slate-900 dark:text-slate-200">{end}</span> of{' '}
-        <span className="font-medium text-slate-900 dark:text-slate-200">{total}</span>
+        Showing <span className="font-semibold text-ink">{start}</span>–
+        <span className="font-semibold text-ink">{end}</span> of{' '}
+        <span className="font-semibold text-ink">{total}</span>
       </div>
       <div className="flex items-center gap-2">
         <Button
           variant="outline"
-          size="xs"
+          size="sm"
           onClick={() => onPageChange(page - 1)}
           disabled={page <= 1}
           aria-label="Previous page"
         >
-          <ChevronLeft className="h-3.5 w-3.5" />
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Prev
         </Button>
-        <span className="px-2 tabular-nums">
+        <span className="px-2 tabular-nums text-ink-secondary">
           Page {page} of {effectiveTotalPages}
         </span>
         <Button
           variant="outline"
-          size="xs"
+          size="sm"
           onClick={() => onPageChange(page + 1)}
           disabled={page >= effectiveTotalPages}
           aria-label="Next page"
         >
           Next
-          <ChevronRight className="h-3.5 w-3.5" />
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
       </div>
     </div>

@@ -26,7 +26,7 @@ export function ApiKeyRevealModal({ open, agentName, keyPrefix, apiKey, onClose 
       hideCloseButton
       footer={
         <Button onClick={onClose} disabled={!acknowledged}>
-          <ShieldCheck className="h-4 w-4" />
+          <ShieldCheck className="h-4 w-4" aria-hidden="true" />
           I Have Saved This Key
         </Button>
       }
@@ -34,12 +34,12 @@ export function ApiKeyRevealModal({ open, agentName, keyPrefix, apiKey, onClose 
       <div className="space-y-4">
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-md border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+          className="flex items-start gap-3 rounded-panel border status-badge-warning p-3.5 text-xs"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div className="space-y-1">
             <p className="font-semibold">Save this API key immediately — it cannot be retrieved again.</p>
-            <p className="text-amber-800/90 dark:text-amber-200/80">
+            <p>
               AXLY Chaperone hashes agent keys with PBKDF2-HMAC-SHA256 before persistence and never
               stores this credential in browser storage.
             </p>
@@ -47,27 +47,27 @@ export function ApiKeyRevealModal({ open, agentName, keyPrefix, apiKey, onClose 
         </div>
 
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span className="flex items-center gap-1.5 font-medium">
-              <KeyRound className="h-3.5 w-3.5" />
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+            <span className="flex items-center gap-1.5 font-medium text-ink">
+              <KeyRound className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
               X-Agent-Key Secret
             </span>
-            {keyPrefix && <span className="font-mono text-[11px]">Prefix: {keyPrefix}</span>}
+            {keyPrefix && <span className="font-mono">Prefix: {keyPrefix}</span>}
           </div>
-          <div className="flex items-center justify-between gap-2 rounded-md border border-slate-300 bg-slate-50 p-3 dark:border-slate-700 dark:bg-obsidian-950">
-            <code className="break-all font-mono text-xs text-emerald-700 dark:text-emerald-300">
+          <div className="flex items-center justify-between gap-2 rounded-control border border-strong bg-inset p-3">
+            <code className="min-w-0 break-all font-mono text-xs font-medium [color:var(--status-allow-fg)]">
               {apiKey}
             </code>
             <CopyButton value={apiKey} label="Copy Key" className="shrink-0" />
           </div>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-2.5 rounded-md border border-slate-200 p-3 text-xs text-slate-700 dark:border-slate-800 dark:text-slate-300">
+        <label className="flex cursor-pointer items-center gap-2.5 rounded-control border border-hairline bg-surface p-3 text-xs font-medium text-ink">
           <input
             type="checkbox"
             checked={acknowledged}
             onChange={(e) => setAcknowledged(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 dark:border-slate-700 dark:bg-obsidian-950"
+            className="h-4 w-4 rounded border-strong accent-[rgb(var(--accent-solid))]"
           />
           <span>I confirm I have copied this API key to a secure secret manager.</span>
         </label>

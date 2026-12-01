@@ -7,10 +7,12 @@ import {
   Power,
   Search,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import { usePoliciesQuery, useUpdatePolicyMutation } from '../hooks/usePolicies';
 import { useAgentsQuery } from '../hooks/useAgents';
 import { useToolsQuery } from '../hooks/useTools';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { detectBroadPolicyRisks } from '../utils/validators';
 import { formatDateTime } from '../utils/formatters';
@@ -24,6 +26,7 @@ import { DataTable } from '../components/tables/DataTable';
 import { PolicyFormModal } from '../components/forms/PolicyFormModal';
 
 export function Policies() {
+  const { canManageConfig, user } = useAuth();
   const toast = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [agentFilter, setAgentFilter] = useState('');
@@ -86,34 +89,49 @@ export function Policies() {
     }
   };
 
+  const hasFilters = Boolean(searchTerm || agentFilter || toolFilter || decisionFilter || enabledFilter);
+  const clearFilters = () => {
+    setSearchTerm('');
+    setAgentFilter('');
+    setToolFilter('');
+    setDecisionFilter('');
+    setEnabledFilter('');
+    setPage(1);
+  };
+
   const columns = [
     {
       key: 'name',
       header: 'Policy',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (policy) => {
         const risks = detectBroadPolicyRisks(policy);
         return (
-          <div className="min-w-[180px]">
-            <div className="flex items-center gap-1.5">
+          <div className="max-w-[210px] space-y-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setDetailPolicy(policy)}
-                className="text-left font-medium text-slate-900 hover:text-sky-600 dark:text-slate-100 dark:hover:text-sky-400"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDetailPolicy(policy);
+                }}
+                className="text-left text-xs font-semibold text-ink hover:text-accent-text hover:underline"
               >
                 {policy.name}
               </button>
               {risks.length > 0 && (
                 <span
                   title={risks.join(' ')}
-                  className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                  className="inline-flex items-center gap-1 rounded-control border status-badge-warning px-1.5 py-0.5 text-xs font-medium"
                 >
-                  <AlertTriangle className="h-3 w-3" />
+                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                   Broad
                 </span>
               )}
             </div>
             {policy.description && (
-              <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="truncate text-xs text-ink-secondary" title={policy.description}>
                 {policy.description}
               </p>
             )}
@@ -122,130 +140,140 @@ export function Policies() {
       },
     },
     {
-      key: 'agent',
-      header: 'Agent Scope',
+      key: 'target',
+      header: 'Scope · Target',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (policy) => {
-        if (!policy.agent_id) {
-          return (
-            <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-obsidian-800 dark:text-slate-300">
-              Global (All Agents)
-            </span>
-          );
-        }
-        const ag = agentMap.get(policy.agent_id);
+        const agentName = policy.agent_id ? agentMap.get(policy.agent_id)?.name || policy.agent_id : null;
         return (
-          <span className="font-mono text-[11px] text-slate-800 dark:text-slate-200">
-            {ag?.name || policy.agent_id}
-          </span>
+          <div className="max-w-[230px] space-y-0.5">
+            <div className="truncate text-xs font-medium text-ink">
+              {agentName ? (
+                <span className="font-mono">{agentName}</span>
+              ) : (
+                <span className="text-ink-secondary">Global (All Agents)</span>
+              )}
+            </div>
+            <div className="truncate font-mono text-xs text-ink">
+              {policy.tool_name} · <span className="text-accent-text">{policy.action}</span>
+            </div>
+            <div className="truncate font-mono text-xs text-ink-secondary" title={policy.resource_scope}>
+              {policy.resource_scope}
+            </div>
+          </div>
         );
       },
     },
     {
-      key: 'target',
-      header: 'Tool · Action · Resource',
-      render: (policy) => (
-        <div className="space-y-0.5 font-mono text-[11px]">
-          <div className="text-slate-900 dark:text-slate-100">
-            {policy.tool_name} · <span className="text-sky-600 dark:text-sky-400">{policy.action}</span>
-          </div>
-          <div className="text-slate-500 dark:text-slate-400">{policy.resource_scope}</div>
-        </div>
-      ),
-    },
-    {
       key: 'decision',
-      header: 'Decision',
-      render: (policy) => <StatusBadge value={policy.decision} />,
-    },
-    {
-      key: 'priority',
-      header: 'Priority / Ver',
+      header: 'Decision · Priority',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (policy) => (
-        <div className="tabular-nums text-[11px]">
-          <span className="font-semibold text-slate-900 dark:text-slate-100">{policy.priority}</span>
-          <span className="ml-1.5 text-slate-500 dark:text-slate-400">v{policy.version}</span>
+        <div className="space-y-1">
+          <StatusBadge value={policy.decision} />
+          <div className="tabular-nums text-xs text-ink-secondary">
+            Priority <span className="font-semibold text-ink">{policy.priority}</span> · v{policy.version}
+          </div>
         </div>
       ),
     },
     {
       key: 'enabled',
       header: 'State',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (policy) => <StatusBadge value={policy.enabled ? 'enabled' : 'disabled'} />,
     },
-    {
-      key: 'actions',
-      header: 'Actions',
-      headerClassName: 'text-right',
-      cellClassName: 'text-right',
-      render: (policy) => (
-        <div className="flex items-center justify-end gap-1.5">
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              setEditingPolicy(policy);
-              setFormModalOpen(true);
-            }}
-          >
-            <Edit3 className="h-3.5 w-3.5" />
-            Edit
-          </Button>
-          <Button variant="outline" size="xs" onClick={() => setTogglePolicy(policy)}>
-            <Power className="h-3.5 w-3.5" />
-            {policy.enabled ? 'Disable' : 'Enable'}
-          </Button>
-        </div>
-      ),
-    },
+    ...(canManageConfig
+      ? [
+          {
+            key: 'actions',
+            header: 'Actions',
+            headerClassName: 'px-3 text-right',
+            cellClassName: 'px-3 text-right',
+            render: (policy) => (
+              <div className="flex items-center justify-end gap-1.5">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    setEditingPolicy(policy);
+                    setFormModalOpen(true);
+                  }}
+                >
+                  <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Edit
+                </Button>
+                <Button variant="outline" size="xs" onClick={() => setTogglePolicy(policy)}>
+                  <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                  {policy.enabled ? 'Disable' : 'Enable'}
+                </Button>
+              </div>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
     <div className="space-y-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-sm text-ink-secondary">
           Deterministic policy engine rules. Policies are versioned and disabled rather than deleted to preserve audit traceability.
         </p>
-        <Button
-          onClick={() => {
-            setEditingPolicy(null);
-            setFormModalOpen(true);
-          }}
-        >
-          <Plus className="h-4 w-4" />
-          Create Policy
-        </Button>
+        {canManageConfig && (
+          <Button
+            className="shrink-0"
+            onClick={() => {
+              setEditingPolicy(null);
+              setFormModalOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Create Policy
+          </Button>
+        )}
       </div>
 
       {/* Policy precedence reminder */}
-      <div className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3.5 text-xs text-slate-600 dark:border-slate-800/80 dark:bg-obsidian-900 dark:text-slate-300">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
+      <div className="flex items-start gap-3 rounded-panel border border-hairline bg-surface p-3.5 text-xs text-ink-secondary">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent-text" aria-hidden="true" />
         <div>
-          <span className="font-semibold text-slate-900 dark:text-slate-100">
-            Evaluation Precedence:
-          </span>{' '}
-          Default <strong>DENY</strong> when zero policies match. Any matching{' '}
-          <strong>DENY</strong> rule hard-blocks regardless of numeric priority — human approvals
-          can never override an explicit DENY. Between <strong>ALLOW</strong> and{' '}
-          <strong>REQUIRE_APPROVAL</strong>, highest priority wins (ties favor{' '}
-          <strong>REQUIRE_APPROVAL</strong>).
+          <span className="font-semibold text-ink">Evaluation Precedence:</span> Default{' '}
+          <strong className="text-ink">DENY</strong> when zero policies match. Any matching{' '}
+          <strong className="text-ink">DENY</strong> rule hard-blocks regardless of numeric priority — human approvals can never override an explicit DENY. Between{' '}
+          <strong className="text-ink">ALLOW</strong> and{' '}
+          <strong className="text-ink">REQUIRE_APPROVAL</strong>, highest priority wins (ties favor{' '}
+          <strong className="text-ink">REQUIRE_APPROVAL</strong>).
         </div>
       </div>
 
-      <Card>
-        <div className="flex flex-col gap-3 border-b border-slate-200 p-4 dark:border-slate-800/80 xl:flex-row xl:items-center xl:justify-between">
-          <div className="relative w-full xl:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
-            <input
-              type="search"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search name, action, or resource scope..."
-              aria-label="Search policies"
-              className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
-            />
-          </div>
+      {!canManageConfig && (
+        <div className="rounded-panel border border-hairline bg-inset px-4 py-2.5 text-xs text-ink-secondary">
+          Read-only view for role <code className="font-mono text-ink">{user?.role}</code>. Modifying rules requires a <code className="font-mono text-ink">super_admin</code> session.
+        </div>
+      )}
 
-          <div className="flex flex-wrap items-center gap-2">
+      <Card className="min-w-0">
+        <div className="space-y-3 border-b border-hairline bg-rail/40 p-4">
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="relative sm:col-span-2 lg:col-span-1">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-ink-muted"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search name, action, or scope..."
+                aria-label="Search policies"
+                className="h-8 w-full rounded-control border border-strong bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
+              />
+            </div>
+
             <select
               aria-label="Filter by agent"
               value={agentFilter}
@@ -253,7 +281,7 @@ export function Policies() {
                 setAgentFilter(e.target.value);
                 setPage(1);
               }}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
+              className="h-8 w-full rounded-control border border-strong bg-surface px-2.5 text-xs text-ink focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
             >
               <option value="">All Agents</option>
               {agents.map((a) => (
@@ -270,7 +298,7 @@ export function Policies() {
                 setToolFilter(e.target.value);
                 setPage(1);
               }}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
+              className="h-8 w-full rounded-control border border-strong bg-surface px-2.5 text-xs text-ink focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
             >
               <option value="">All Tools</option>
               {tools.map((t) => (
@@ -287,7 +315,7 @@ export function Policies() {
                 setDecisionFilter(e.target.value);
                 setPage(1);
               }}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
+              className="h-8 w-full rounded-control border border-strong bg-surface px-2.5 text-xs text-ink focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
             >
               <option value="">All Decisions</option>
               <option value="allow">ALLOW</option>
@@ -295,19 +323,27 @@ export function Policies() {
               <option value="require_approval">REQUIRE_APPROVAL</option>
             </select>
 
-            <select
-              aria-label="Filter by policy state"
-              value={enabledFilter}
-              onChange={(e) => {
-                setEnabledFilter(e.target.value);
-                setPage(1);
-              }}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
-            >
-              <option value="">All States</option>
-              <option value="true">Enabled</option>
-              <option value="false">Disabled</option>
-            </select>
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Filter by policy state"
+                value={enabledFilter}
+                onChange={(e) => {
+                  setEnabledFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="h-8 w-full rounded-control border border-strong bg-surface px-2.5 text-xs text-ink focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
+              >
+                <option value="">All States</option>
+                <option value="true">Enabled</option>
+                <option value="false">Disabled</option>
+              </select>
+              {hasFilters && (
+                <Button variant="ghost" size="xs" onClick={clearFilters}>
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  Clear
+                </Button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -317,20 +353,23 @@ export function Policies() {
           isLoading={policiesQuery.isLoading}
           error={policiesQuery.error}
           onRetry={() => policiesQuery.refetch()}
+          onRowClick={(policy) => setDetailPolicy(policy)}
           emptyIcon={ShieldCheck}
           emptyTitle="No policies found"
           emptyDescription="Create deterministic ALLOW, DENY, or REQUIRE_APPROVAL rules for registered tools."
           emptyAction={
-            <Button
-              size="sm"
-              onClick={() => {
-                setEditingPolicy(null);
-                setFormModalOpen(true);
-              }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Create Policy
-            </Button>
+            canManageConfig ? (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setEditingPolicy(null);
+                  setFormModalOpen(true);
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Create Policy
+              </Button>
+            ) : null
           }
         />
 
@@ -358,7 +397,9 @@ export function Policies() {
         open={Boolean(detailPolicy)}
         onClose={() => setDetailPolicy(null)}
         title={detailPolicy?.name || ''}
-        subtitle={detailPolicy ? `Version v${detailPolicy.version} · Priority ${detailPolicy.priority}` : ''}
+        subtitle={
+          detailPolicy ? `Version v${detailPolicy.version} · Priority ${detailPolicy.priority}` : ''
+        }
       >
         {detailPolicy && (
           <div className="space-y-4 text-xs">
@@ -368,7 +409,7 @@ export function Policies() {
             </div>
 
             {detectBroadPolicyRisks(detailPolicy).length > 0 && (
-              <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+              <div className="rounded-panel border status-badge-warning p-3">
                 <p className="font-semibold">Broad Permission Scope</p>
                 <ul className="mt-1 list-disc space-y-0.5 pl-4">
                   {detectBroadPolicyRisks(detailPolicy).map((w) => (
@@ -378,40 +419,46 @@ export function Policies() {
               </div>
             )}
 
-            <div className="grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-obsidian-950 sm:grid-cols-2">
+            <div className="grid gap-4 rounded-panel border border-hairline bg-inset p-4 sm:grid-cols-2">
               <div>
-                <span className="text-slate-500 dark:text-slate-400">Agent Association</span>
-                <p className="mt-0.5 font-mono">
+                <span className="text-ink-secondary">Agent Association</span>
+                <p className="mt-0.5 font-mono text-ink">
                   {detailPolicy.agent_id
                     ? agentMap.get(detailPolicy.agent_id)?.name || detailPolicy.agent_id
                     : 'Global (All Agents)'}
                 </p>
               </div>
               <div>
-                <span className="text-slate-500 dark:text-slate-400">Tool</span>
-                <p className="mt-0.5 font-mono">{detailPolicy.tool_name}</p>
+                <span className="text-ink-secondary">Tool</span>
+                <p className="mt-0.5 font-mono text-ink">{detailPolicy.tool_name}</p>
               </div>
               <div>
-                <span className="text-slate-500 dark:text-slate-400">Action Scope</span>
-                <p className="mt-0.5 font-mono">{detailPolicy.action}</p>
+                <span className="text-ink-secondary">Action Scope</span>
+                <p className="mt-0.5 font-mono text-ink">{detailPolicy.action}</p>
               </div>
               <div>
-                <span className="text-slate-500 dark:text-slate-400">Resource Scope</span>
-                <p className="mt-0.5 font-mono">{detailPolicy.resource_scope}</p>
+                <span className="text-ink-secondary">Resource Scope</span>
+                <p className="mt-0.5 break-all font-mono text-ink">
+                  {detailPolicy.resource_scope}
+                </p>
               </div>
               <div>
-                <span className="text-slate-500 dark:text-slate-400">Created</span>
-                <p className="mt-0.5 tabular-nums">{formatDateTime(detailPolicy.created_at)}</p>
+                <span className="text-ink-secondary">Created</span>
+                <p className="mt-0.5 tabular-nums text-ink">
+                  {formatDateTime(detailPolicy.created_at)}
+                </p>
               </div>
               <div>
-                <span className="text-slate-500 dark:text-slate-400">Last Updated</span>
-                <p className="mt-0.5 tabular-nums">{formatDateTime(detailPolicy.updated_at)}</p>
+                <span className="text-ink-secondary">Last Updated</span>
+                <p className="mt-0.5 tabular-nums text-ink">
+                  {formatDateTime(detailPolicy.updated_at)}
+                </p>
               </div>
             </div>
 
             <div>
-              <h4 className="font-semibold text-slate-900 dark:text-slate-100">Decision Reason / Notes</h4>
-              <p className="mt-1 text-slate-600 dark:text-slate-300">
+              <h4 className="font-semibold text-ink">Decision Reason / Notes</h4>
+              <p className="mt-1 text-ink-secondary">
                 {detailPolicy.description || 'No rationale recorded.'}
               </p>
             </div>

@@ -8,23 +8,28 @@ import {
   Search,
   ShieldAlert,
   Wrench,
+  X,
 } from 'lucide-react';
 import { useToolsQuery, useUpdateToolMutation } from '../hooks/useTools';
 import { usePoliciesQuery } from '../hooks/usePolicies';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getToolExecutionCapabilities } from '../utils/toolCapabilities';
 import { formatDateTime } from '../utils/formatters';
-import { Card, CardContent } from '../components/ui/Card';
+import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { Pagination } from '../components/ui/Pagination';
 import { Drawer } from '../components/ui/Drawer';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { ErrorState } from '../components/ui/ErrorState';
+import { Skeleton } from '../components/ui/Skeleton';
 import { DataTable } from '../components/tables/DataTable';
 import { ToolFormModal } from '../components/forms/ToolFormModal';
 
 export function Tools() {
+  const { canManageConfig, user } = useAuth();
   const toast = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
@@ -88,82 +93,90 @@ export function Tools() {
     }
   };
 
+  const hasFilters = Boolean(searchTerm || categoryFilter || riskFilter || enabledFilter);
+  const clearFilters = () => {
+    setSearchTerm('');
+    setCategoryFilter('');
+    setRiskFilter('');
+    setEnabledFilter('');
+    setPage(1);
+  };
+
   const columns = [
     {
       key: 'name',
-      header: 'Tool Name',
+      header: 'Tool · Category',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (tool) => (
-        <div>
-          <button
-            type="button"
-            onClick={() => setDetailTool(tool)}
-            className="font-mono text-xs font-semibold text-slate-900 hover:text-sky-600 dark:text-slate-100 dark:hover:text-sky-400"
-          >
-            {tool.name}
-          </button>
-          <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="max-w-[230px] space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setDetailTool(tool);
+              }}
+              className="font-mono text-xs font-semibold text-ink hover:text-accent-text hover:underline"
+            >
+              {tool.name}
+            </button>
+            <span className="rounded-control border border-hairline bg-inset px-1.5 py-0.5 font-mono text-xs text-ink-secondary">
+              {tool.category}
+            </span>
+          </div>
+          <p className="truncate text-xs text-ink-secondary" title={tool.description}>
             {tool.description}
           </p>
         </div>
       ),
     },
     {
-      key: 'category',
-      header: 'Category',
-      render: (tool) => (
-        <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-700 dark:border-slate-700 dark:bg-obsidian-800 dark:text-slate-300">
-          {tool.category}
-        </span>
-      ),
-    },
-    {
-      key: 'risk_level',
-      header: 'Risk Level',
-      render: (tool) => <StatusBadge value={tool.risk_level} />,
-    },
-    {
-      key: 'execution',
-      header: 'Execution Mode',
+      key: 'risk_mode',
+      header: 'Risk · Execution',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (tool) => {
         const cap = getToolExecutionCapabilities(tool);
-        if (cap.executionState === 'executable') {
-          return (
-            <Badge tone="success">
-              <CheckCircle2 className="h-3 w-3" />
-              Executable Adapter
-            </Badge>
-          );
-        }
-        if (cap.executionState === 'adapter_disabled') {
-          return (
-            <Badge tone="warning">
-              <ShieldAlert className="h-3 w-3" />
-              Adapter Disabled
-            </Badge>
-          );
-        }
         return (
-          <Badge tone="neutral">
-            <Info className="h-3 w-3" />
-            Evaluation Only
-          </Badge>
+          <div className="flex flex-col items-start gap-1">
+            <StatusBadge value={tool.risk_level} />
+            {cap.executionState === 'executable' ? (
+              <Badge tone="success">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Executable Adapter
+              </Badge>
+            ) : cap.executionState === 'adapter_disabled' ? (
+              <Badge tone="warning">
+                <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                Adapter Disabled
+              </Badge>
+            ) : (
+              <Badge tone="neutral">
+                <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                Evaluation Only
+              </Badge>
+            )}
+          </div>
         );
       },
     },
     {
       key: 'supported_actions',
       header: 'Supported Actions',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (tool) => {
         const cap = getToolExecutionCapabilities(tool);
         if (!cap.supportedActions.length) {
-          return <span className="text-[11px] text-slate-400">No runtime adapter</span>;
+          return <span className="text-xs text-ink-muted">No runtime adapter</span>;
         }
         return (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex max-w-[180px] flex-wrap gap-1">
             {cap.supportedActions.map((act) => (
               <code
                 key={act}
-                className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:bg-obsidian-800 dark:text-slate-300"
+                className="rounded-control border border-hairline bg-inset px-1.5 py-0.5 font-mono text-xs text-ink"
               >
                 {act}
               </code>
@@ -175,33 +188,39 @@ export function Tools() {
     {
       key: 'enabled',
       header: 'Status',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (tool) => <StatusBadge value={tool.enabled ? 'enabled' : 'disabled'} />,
     },
-    {
-      key: 'actions',
-      header: 'Actions',
-      headerClassName: 'text-right',
-      cellClassName: 'text-right',
-      render: (tool) => (
-        <div className="flex items-center justify-end gap-1.5">
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              setEditingTool(tool);
-              setFormModalOpen(true);
-            }}
-          >
-            <Edit3 className="h-3.5 w-3.5" />
-            Edit
-          </Button>
-          <Button variant="outline" size="xs" onClick={() => setToggleTool(tool)}>
-            <Power className="h-3.5 w-3.5" />
-            {tool.enabled ? 'Disable' : 'Enable'}
-          </Button>
-        </div>
-      ),
-    },
+    ...(canManageConfig
+      ? [
+          {
+            key: 'actions',
+            header: 'Actions',
+            headerClassName: 'px-3 text-right',
+            cellClassName: 'px-3 text-right',
+            render: (tool) => (
+              <div className="flex items-center justify-end gap-1.5">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    setEditingTool(tool);
+                    setFormModalOpen(true);
+                  }}
+                >
+                  <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Edit
+                </Button>
+                <Button variant="outline" size="xs" onClick={() => setToggleTool(tool)}>
+                  <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                  {tool.enabled ? 'Disable' : 'Enable'}
+                </Button>
+              </div>
+            ),
+          },
+        ]
+      : []),
   ];
 
   const detailCap = detailTool ? getToolExecutionCapabilities(detailTool) : null;
@@ -209,65 +228,73 @@ export function Tools() {
   return (
     <div className="space-y-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-sm text-ink-secondary">
           Distinguishes tools backed by controlled Phase 2 execution adapters from policy-evaluation-only registry entries.
         </p>
-        <Button
-          onClick={() => {
-            setEditingTool(null);
-            setFormModalOpen(true);
-          }}
-        >
-          <Plus className="h-4 w-4" />
-          Register Tool
-        </Button>
+        {canManageConfig && (
+          <Button
+            className="shrink-0"
+            onClick={() => {
+              setEditingTool(null);
+              setFormModalOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Register Tool
+          </Button>
+        )}
       </div>
 
-      {/* Summary distinction strip */}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+      {/* Consolidated Summary Distinction Ledger */}
+      <div className="overflow-hidden rounded-panel border border-hairline bg-surface">
+        <div className="grid divide-y divide-[var(--border-subtle)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
               Registered in Registry
             </p>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+            <p className="mt-1.5 text-xl font-semibold tabular-nums text-ink">
               {toolsQuery.data?.total ?? 0}
             </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          </div>
+          <div className="p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
               Executable Adapters (Active)
             </p>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+            <p className="mt-1.5 text-xl font-semibold tabular-nums [color:var(--status-allow-fg)]">
               {executableCount}
             </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          </div>
+          <div className="p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
               Policy-Evaluation Only (Page)
             </p>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-slate-700 dark:text-slate-300">
+            <p className="mt-1.5 text-xl font-semibold tabular-nums text-ink">
               {evalOnlyCount}
             </p>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
 
-      <Card>
-        <div className="flex flex-col gap-3 border-b border-slate-200 p-4 dark:border-slate-800/80 lg:flex-row lg:items-center lg:justify-between">
+      {!canManageConfig && (
+        <div className="rounded-panel border border-hairline bg-inset px-4 py-2.5 text-xs text-ink-secondary">
+          Read-only view for role <code className="font-mono text-ink">{user?.role}</code>. Tool modifications require <code className="font-mono text-ink">super_admin</code>.
+        </div>
+      )}
+
+      <Card className="min-w-0">
+        <div className="flex flex-col gap-3 border-b border-hairline bg-rail/40 p-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative w-full lg:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+            <Search
+              className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-ink-muted"
+              aria-hidden="true"
+            />
             <input
               type="search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search tools by name or description..."
               aria-label="Search tools"
-              className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
+              className="h-8 w-full rounded-control border border-strong bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
             />
           </div>
 
@@ -281,7 +308,7 @@ export function Tools() {
               }}
               placeholder="Category filter..."
               aria-label="Filter by category"
-              className="w-36 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
+              className="h-8 w-36 rounded-control border border-strong bg-surface px-2.5 text-xs text-ink placeholder:text-ink-muted focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
             />
             <select
               aria-label="Filter by risk level"
@@ -290,7 +317,7 @@ export function Tools() {
                 setRiskFilter(e.target.value);
                 setPage(1);
               }}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
+              className="h-8 rounded-control border border-strong bg-surface px-2.5 text-xs text-ink focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
             >
               <option value="">All Risk Levels</option>
               <option value="low">Low</option>
@@ -305,12 +332,18 @@ export function Tools() {
                 setEnabledFilter(e.target.value);
                 setPage(1);
               }}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
+              className="h-8 rounded-control border border-strong bg-surface px-2.5 text-xs text-ink focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
             >
               <option value="">All States</option>
               <option value="true">Enabled</option>
               <option value="false">Disabled</option>
             </select>
+            {hasFilters && (
+              <Button variant="ghost" size="xs" onClick={clearFilters}>
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                Clear
+              </Button>
+            )}
           </div>
         </div>
 
@@ -320,6 +353,7 @@ export function Tools() {
           isLoading={toolsQuery.isLoading}
           error={toolsQuery.error}
           onRetry={() => toolsQuery.refetch()}
+          onRowClick={(tool) => setDetailTool(tool)}
           emptyIcon={Wrench}
           emptyTitle="No tools registered"
           emptyDescription="Register a tool definition (e.g. file_tool, email_tool, database_tool) to govern agent access."
@@ -360,22 +394,22 @@ export function Tools() {
             </div>
 
             <div>
-              <h4 className="font-semibold text-slate-900 dark:text-slate-100">Description</h4>
-              <p className="mt-1 text-slate-600 dark:text-slate-300">{detailTool.description}</p>
+              <h4 className="font-semibold text-ink">Description</h4>
+              <p className="mt-1 text-ink-secondary">{detailTool.description}</p>
             </div>
 
             {detailCap.spec ? (
-              <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-obsidian-950">
-                <h4 className="font-semibold text-slate-900 dark:text-slate-100">
+              <div className="space-y-3 rounded-panel border border-hairline bg-inset p-4">
+                <h4 className="font-semibold text-ink">
                   Controlled Adapter Capabilities ({detailCap.spec.adapterClass})
                 </h4>
                 <div>
-                  <span className="text-slate-500 dark:text-slate-400">Supported Actions:</span>
-                  <div className="mt-1 flex flex-wrap gap-1.5">
+                  <span className="text-ink-secondary">Supported Actions:</span>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {detailCap.supportedActions.map((act) => (
                       <code
                         key={act}
-                        className="rounded border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] dark:border-slate-700 dark:bg-obsidian-900"
+                        className="rounded-control border border-hairline bg-surface px-2 py-0.5 font-mono text-xs text-ink"
                       >
                         {act}
                       </code>
@@ -383,23 +417,17 @@ export function Tools() {
                   </div>
                 </div>
                 <div>
-                  <span className="text-slate-500 dark:text-slate-400">Execution Boundary:</span>
-                  <p className="mt-0.5 text-slate-700 dark:text-slate-300">
-                    {detailCap.spec.runtimeBoundary}
-                  </p>
+                  <span className="text-ink-secondary">Execution Boundary:</span>
+                  <p className="mt-0.5 text-ink">{detailCap.spec.runtimeBoundary}</p>
                 </div>
                 <div>
-                  <span className="text-slate-500 dark:text-slate-400">Independent Verification:</span>
-                  <p className="mt-0.5 text-slate-700 dark:text-slate-300">
-                    {detailCap.spec.verificationMethod}
-                  </p>
+                  <span className="text-ink-secondary">Independent Verification:</span>
+                  <p className="mt-0.5 text-ink">{detailCap.spec.verificationMethod}</p>
                 </div>
               </div>
             ) : (
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-slate-600 dark:border-slate-800 dark:bg-obsidian-950 dark:text-slate-300">
-                <p className="font-semibold text-slate-900 dark:text-slate-100">
-                  Policy Evaluation Only
-                </p>
+              <div className="rounded-panel border border-hairline bg-inset p-4 text-ink-secondary">
+                <p className="font-semibold text-ink">Policy Evaluation Only</p>
                 <p className="mt-1">
                   No controlled Phase 2 execution adapter is registered in{' '}
                   <code>AdapterRegistry</code> for <code>{detailTool.name}</code>. Requests can be
@@ -409,35 +437,44 @@ export function Tools() {
               </div>
             )}
 
-            <div className="grid gap-3 border-t border-slate-200 pt-4 dark:border-slate-800 sm:grid-cols-2">
+            <div className="grid gap-3 border-t border-hairline pt-4 sm:grid-cols-2">
               <div>
-                <span className="text-slate-500 dark:text-slate-400">Created At</span>
-                <p className="mt-0.5 tabular-nums">{formatDateTime(detailTool.created_at)}</p>
+                <span className="text-ink-secondary">Created At</span>
+                <p className="mt-0.5 tabular-nums text-ink">{formatDateTime(detailTool.created_at)}</p>
               </div>
               <div>
-                <span className="text-slate-500 dark:text-slate-400">Updated At</span>
-                <p className="mt-0.5 tabular-nums">{formatDateTime(detailTool.updated_at)}</p>
+                <span className="text-ink-secondary">Updated At</span>
+                <p className="mt-0.5 tabular-nums text-ink">{formatDateTime(detailTool.updated_at)}</p>
               </div>
             </div>
 
-            <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
-              <h4 className="font-semibold text-slate-900 dark:text-slate-100">
+            <div className="border-t border-hairline pt-4">
+              <h4 className="font-semibold text-ink">
                 Policies Referencing {detailTool.name}
               </h4>
               <div className="mt-2 space-y-2">
-                {(detailPoliciesQuery.data?.items || []).length === 0 ? (
-                  <p className="text-slate-500 dark:text-slate-400">
-                    No policies reference this tool yet.
-                  </p>
+                {detailPoliciesQuery.isLoading ? (
+                  <div className="space-y-2" aria-busy="true">
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                  </div>
+                ) : detailPoliciesQuery.isError ? (
+                  <ErrorState
+                    title="Unable to load linked policies"
+                    error={detailPoliciesQuery.error}
+                    onRetry={() => detailPoliciesQuery.refetch()}
+                  />
+                ) : (detailPoliciesQuery.data?.items || []).length === 0 ? (
+                  <p className="text-ink-secondary">No policies reference this tool yet.</p>
                 ) : (
                   detailPoliciesQuery.data.items.map((pol) => (
                     <div
                       key={pol.id}
-                      className="flex items-center justify-between rounded border border-slate-200 px-3 py-2 dark:border-slate-800"
+                      className="flex items-center justify-between gap-2 rounded-control border border-hairline bg-surface px-3 py-2"
                     >
-                      <div>
-                        <p className="font-medium text-slate-900 dark:text-slate-100">{pol.name}</p>
-                        <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-ink">{pol.name}</p>
+                        <p className="truncate font-mono text-xs text-ink-secondary">
                           {pol.action} · {pol.resource_scope}
                         </p>
                       </div>

@@ -12,7 +12,7 @@ export function ThemeProvider({ children }) {
     } catch {
       // Ignore storage failures
     }
-    return 'dark';
+    return 'light';
   });
 
   useEffect(() => {
@@ -22,6 +22,7 @@ export function ThemeProvider({ children }) {
     } else {
       root.classList.remove('dark');
     }
+    root.style.colorScheme = theme;
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {

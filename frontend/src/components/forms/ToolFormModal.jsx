@@ -134,17 +134,17 @@ export function ToolFormModal({ open, onClose, initialTool = null }) {
           {...register('description')}
         />
 
-        <label className="flex cursor-pointer items-center gap-2.5 rounded-md border border-slate-200 p-3 text-xs text-slate-700 dark:border-slate-800 dark:text-slate-300">
+        <label className="flex cursor-pointer items-center gap-2.5 rounded-control border border-hairline bg-inset p-3 text-xs font-medium text-ink">
           <input
             type="checkbox"
-            className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 dark:border-slate-700 dark:bg-obsidian-950"
+            className="h-4 w-4 rounded border-strong accent-[rgb(var(--accent-solid))]"
             {...register('enabled')}
           />
           <span>Enabled for policy evaluation and gateway execution</span>
         </label>
 
         {activeMutation.isError && (
-          <p className="rounded border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300" role="alert">
+          <p className="rounded-control border status-badge-danger px-3 py-2 text-xs font-medium" role="alert">
             {activeMutation.error?.message}
           </p>
         )}

@@ -12,7 +12,6 @@ export function CopyButton({ value, label = 'Copy', className, iconOnly = false 
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Fallback for non-secure clipboard contexts
       const textarea = document.createElement('textarea');
       textarea.value = String(value);
       textarea.style.position = 'fixed';
@@ -33,12 +32,12 @@ export function CopyButton({ value, label = 'Copy', className, iconOnly = false 
       title={copied ? 'Copied to clipboard' : `Copy ${label}`}
       aria-label={copied ? 'Copied' : `Copy ${label}`}
       className={cn(
-        'inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700/80 dark:bg-obsidian-800 dark:text-slate-300 dark:hover:bg-obsidian-700 dark:hover:text-slate-100',
-        copied && 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400',
+        'inline-flex min-h-[28px] items-center gap-1 rounded-control border border-strong bg-inset px-2 py-1 text-xs font-medium text-ink-secondary transition-colors duration-150 ease-ledger hover:bg-hovertint hover:text-ink',
+        copied && 'status-badge-success',
         className
       )}
     >
-      {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+      {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
       {!iconOnly && <span>{copied ? 'Copied' : label}</span>}
     </button>
   );
