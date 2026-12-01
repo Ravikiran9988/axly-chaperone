@@ -230,7 +230,6 @@ def _win32_close(handle: int) -> None:
     ctypes.WinDLL("kernel32", use_last_error=True).CloseHandle(ctypes.c_void_p(handle))
 
 
-
 def _win32_nt_create_relative(
     parent_handle: int,
     name: str,
@@ -501,7 +500,7 @@ def _win32_query_directory_handle(directory_handle: int) -> list[dict[str, Any]]
                 ctypes.byref(io_status),
                 buffer,
                 len(buffer),
-                10,  # FileIdBothDirectoryInfo
+                37,  # FileIdBothDirectoryInformation (NtQueryDirectoryFile information class)
                 False,
                 None,
                 restart,
@@ -520,9 +519,7 @@ def _win32_query_directory_handle(directory_handle: int) -> list[dict[str, Any]]
         offset = 0
         while offset < used:
             record_ptr = ctypes.addressof(buffer) + offset
-            record = ctypes.cast(
-                record_ptr, ctypes.POINTER(_FileIdBothDirectoryInfo)
-            ).contents
+            record = ctypes.cast(record_ptr, ctypes.POINTER(_FileIdBothDirectoryInfo)).contents
             name_bytes = int(record.FileNameLength)
             name = ctypes.string_at(
                 record_ptr + _FileIdBothDirectoryInfo.FileName.offset,
@@ -532,7 +529,9 @@ def _win32_query_directory_handle(directory_handle: int) -> list[dict[str, Any]]
             if (
                 name not in (".", "..")
                 and not name.startswith(".chaperone_tmp_")
-                and not (attrs & 0x0400)  # Never expose a reparse-point entry as a traversable item.
+                and not (
+                    attrs & 0x0400
+                )  # Never expose a reparse-point entry as a traversable item.
             ):
                 is_dir = bool(attrs & 0x0010)
                 entries.append(
@@ -662,7 +661,9 @@ def read_sandbox_file_verified(
                 leaf,
                 desired_access=0x80000000 | 0x0080 | 0x00100000,  # GENERIC_READ + attributes + sync
                 create_disposition=1,  # FILE_OPEN
-                create_options=0x40 | 0x00200000 | 0x20,  # NON_DIRECTORY + OPEN_REPARSE_POINT + SYNC
+                create_options=0x40
+                | 0x00200000
+                | 0x20,  # NON_DIRECTORY + OPEN_REPARSE_POINT + SYNC
             )
             attrs, size_bytes, final_path = _win32_inspect_handle(file_handle)
             if attrs & 0x0400:
@@ -801,13 +802,16 @@ def write_sandbox_file_atomic(
                 chunk = raw_bytes[offset : offset + 64 * 1024]
                 chunk_buffer = ctypes.create_string_buffer(chunk, len(chunk))
                 bytes_written = wintypes.DWORD()
-                if not write_file(
-                    wintypes.HANDLE(file_handle),
-                    chunk_buffer,
-                    len(chunk),
-                    ctypes.byref(bytes_written),
-                    None,
-                ) or bytes_written.value == 0:
+                if (
+                    not write_file(
+                        wintypes.HANDLE(file_handle),
+                        chunk_buffer,
+                        len(chunk),
+                        ctypes.byref(bytes_written),
+                        None,
+                    )
+                    or bytes_written.value == 0
+                ):
                     raise AdapterSecurityError(
                         f"Verified sandbox handle write failed (Win32 error {ctypes.get_last_error()})."
                     )
