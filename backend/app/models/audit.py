@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    DDL,
     JSON,
     CheckConstraint,
     ForeignKey,
@@ -15,7 +16,6 @@ from sqlalchemy import (
     String,
     Text,
     Uuid,
-    DDL,
     event,
     func,
 )
