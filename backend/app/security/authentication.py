@@ -139,7 +139,8 @@ async def authenticate_admin(
     if x_admin_key is not None:
         if not settings.allow_admin_api_key_header:
             raise AuthorizationError(
-                "Header-based X-Admin-Key access is disabled; sign in using a named administrator account.",
+                "Header-based X-Admin-Key access is disabled; sign in using a "
+                "named administrator account.",
                 code="ADMIN_KEY_HEADER_DISABLED",
             )
         if configured_key is None:
