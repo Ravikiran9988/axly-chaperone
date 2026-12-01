@@ -1,34 +1,75 @@
 # MCP Integration Guide
 
-AXLY Chaperone exposes governance-enforced MCP tools via `ChaperoneMCPServer` (`backend/app/adapters/mcp/server.py`) and `ChaperoneMCPClient` (`backend/app/adapters/mcp/client.py`).
+AXLY Chaperone exposes governance-enforced MCP tools through `ChaperoneMCPServer` (`backend/app/adapters/mcp/server.py`) and `ChaperoneMCPClient` (`backend/app/adapters/mcp/client.py`).
 
-## Out-of-Band Authentication Design
+## Out-of-Band Authentication
 
-Earlier prototypes required `agent_api_key` inside MCP tool arguments, which leaked credentials into LLM tool schemas (`tools/list`) and model contexts. Chaperone now binds agent credentials strictly **out of band**:
+MCP tools do not expose `agent_api_key` or any other credential field in their model-visible input schemas. The server binds the agent identity out of band:
 
-- **Zero Secrets in Model Schemas (`tools/list`):** `McpToolCallEnvelope` (`backend/app/adapters/mcp/schemas.py`) excludes `agent_api_key` and credential fields from every MCP tool schema exposed to an LLM.
-- **Server-Side Credential Binding:** `ChaperoneMCPServer` resolves the agent identity exclusively from:
-  1. `bound_agent_key` passed cleanly at server construction (in-process/transport authentication),
-  2. an injected async/sync `credential_provider`, or
-  3. process environment `CHAPERONE_MCP_AGENT_KEY` (via `connect_stdio_mcp(..., agent_api_key=...)` passing env to the child stdio process rather than tool arguments).
-- **Fail-Closed Validation & Anti-Smuggling:**
-  - Unbound MCP calls return `AUTHENTICATION_FAILED` immediately before touching any adapter and emit an audit event.
-  - Any tool call attempting to smuggle credential keys (`agent_api_key`, `api_key`, `x_agent_key`, `admin_api_key`) in payload arguments fails closed with `INVALID_MCP_ARGUMENTS`.
+1. `bound_agent_key` supplied when the MCP server is created;
+2. an injected async/sync `credential_provider`; or
+3. `CHAPERONE_MCP_AGENT_KEY` in the server process environment.
+
+The in-repository `connect_stdio_mcp(..., agent_api_key=...)` helper places the key in the child server environment. It does not add the key to MCP tool arguments.
+
+Unbound calls fail closed before adapter execution. Attempts to smuggle credential-like keys (including `agent_api_key`, `api_key`, and admin-key fields) in arguments are rejected.
 
 ## Available MCP Tools
 
-- `file_tool` (`read`, `write`, `list`)
-- `database_tool` (`read_records`, `update_record`)
-- `email_tool` (`list_drafts`, `create_draft`, `send`)
+| Tool | Supported actions |
+|---|---|
+| `file_tool` | `read`, `write`, `list` |
+| `database_tool` | `read`, `create`, `update` |
+| `email_tool` | `create_draft`, `send`, `read` |
 
-Every MCP call routes cleanly through `GatewayService` -> `PolicyEngine` -> `ApprovalService` -> hardened adapters -> `VerificationEngine` -> hash-chained `AuditService`.
+The database adapter exposes structured operations on approved demo tables; arbitrary SQL is not supported. The email adapter is local/mock storage and does not deliver messages through an external mail provider.
 
-## Running the Stdio MCP Server
+Every valid MCP call enters the same Chaperone gateway pipeline: authentication, deterministic policy evaluation, approval handling when required, restricted adapter execution, independent outcome verification, and hash-chained auditing.
 
-```powershell
+## Run the stdio MCP Server
+
+Run from the activated backend environment after configuring the database:
+
+~~~powershell
 cd backend
-$env:CHAPERONE_MCP_AGENT_KEY="chp_agent_..."
+$env:CHAPERONE_MCP_AGENT_KEY = "YOUR_AGENT_KEY"
 python -m app.adapters.mcp.server
-```
+~~~
 
-Do not prompt or provide agent API keys to the LLM runtime; pass them solely in the hosting transport environment.
+The agent key is supplied through the server process environment. Do not include it in prompts, MCP tool arguments, or model-visible tool schemas.
+
+## Use the in-repository MCP client helper
+
+The client helper can launch the stdio server as a child process and pass the agent key out of band:
+
+~~~python
+import asyncio
+import os
+
+from app.adapters.mcp.client import connect_stdio_mcp
+
+
+async def main() -> None:
+    async with connect_stdio_mcp(
+        agent_api_key=os.environ["CHAPERONE_AGENT_KEY"],
+    ) as client:
+        tools = await client.list_tools()
+        print([tool.name for tool in tools])
+
+        outcome = await client.call_tool(
+            tool_name="file_tool",
+            action="read",
+            resource="documents/project_notes.txt",
+            arguments={"path": "documents/project_notes.txt"},
+            correlation_id="mcp-example-0001",
+        )
+        print(outcome.payload)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+~~~
+
+Run this from `backend/` in the configured virtual environment with `CHAPERONE_AGENT_KEY` set to a registered agent key. The agent must also have a matching active tool registration and policy for the requested action/resource.
+
+For copy-pasteable REST setup, approval, and MCP examples, see the [API & MCP Examples](api-examples.md).
