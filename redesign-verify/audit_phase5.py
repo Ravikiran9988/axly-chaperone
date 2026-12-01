@@ -174,8 +174,20 @@ async def run_audit(port: int = 4173) -> dict:
             await install_routes(ctx_login, fixtures, authenticated=False, observed_calls=observed_calls)
             page = await ctx_login.new_page()
             errs: list[str] = []
+            unexpected_http: list[str] = []
             page.on("pageerror", lambda e: errs.append(str(e)))
-            page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+            page.on(
+                "response",
+                lambda r: unexpected_http.append(f"{r.status} {r.url}")
+                if r.status >= 400 and "/api/v1/auth/session" not in r.url
+                else None,
+            )
+            page.on(
+                "console",
+                lambda m: errs.append(m.text)
+                if m.type == "error" and "status of 401 (Unauthorized)" not in m.text
+                else None,
+            )
 
             await page.goto(f"{base_url}/login", wait_until="domcontentloaded")
             await page.wait_for_selector("h1", timeout=10000)
@@ -213,8 +225,8 @@ async def run_audit(port: int = 4173) -> dict:
                 "arrow_left_restored": admin_selected == "true",
                 "ok": focus_visible_ok and bootstrap_selected == "true" and admin_selected == "true",
             }
-            if errs:
-                console_errors.append({"screen": "login_audit", "errors": errs})
+            if errs or unexpected_http:
+                console_errors.append({"screen": "login_audit", "errors": errs + unexpected_http})
             await ctx_login.close()
 
             # 2. Reduced Motion Audit
@@ -311,10 +323,11 @@ async def run_audit(port: int = 4173) -> dict:
             # Overview buttons + charts
             await pg.get_by_role("button", name="Auto-refresh: 30s").click()
             await pg.get_by_role("button", name="Auto-refresh: Off").click()
-            await pg.get_by_role("button", name="Refresh").click()
-            charts_count = await pg.locator("svg.recharts-surface").count()
+            await pg.get_by_role("button", name="Refresh", exact=True).click()
+            charts = pg.locator(".recharts-wrapper > svg.recharts-surface")
+            charts_count = await charts.count()
             for idx_c in range(charts_count):
-                await pg.locator("svg.recharts-surface").nth(idx_c).click()
+                await charts.nth(idx_c).click()
             report["interactive_clicks"].append({"screen": "overview", "charts_rendered": charts_count, "ok": charts_count == 4})
 
             # Topbar Popover + Escape + Theme toggle
@@ -348,10 +361,10 @@ async def run_audit(port: int = 4173) -> dict:
             await pg.wait_for_selector("h1:has-text('Tools')")
             await pg.get_by_role("button", name="Register Tool").click()
             await pg.get_by_role("dialog").get_by_role("button", name="Cancel").click()
-            await pg.get_by_role("button", name="file_tool").click()
+            await pg.get_by_role("button", name="file_tool", exact=True).first.click()
             await pg.wait_for_selector("[role='dialog']")
             await pg.keyboard.press("Escape")
-            await pg.get_by_role("button", name="Edit").first.click()
+            await pg.get_by_role("button", name="Edit", exact=True).first.click()
             await pg.get_by_role("dialog").get_by_role("button", name="Cancel").click()
             report["interactive_clicks"].append({"screen": "tools", "ok": True})
 
@@ -364,7 +377,7 @@ async def run_audit(port: int = 4173) -> dict:
             await pg.keyboard.press("Enter")
             await pg.wait_for_selector("[role='dialog']")
             await pg.keyboard.press("Escape")
-            await pg.get_by_role("button", name="Edit").first.click()
+            await pg.get_by_role("button", name="Edit", exact=True).first.click()
             await pg.get_by_role("dialog").get_by_role("button", name="Cancel").click()
             report["interactive_clicks"].append({"screen": "policies", "ok": True})
 
@@ -373,7 +386,7 @@ async def run_audit(port: int = 4173) -> dict:
             await pg.wait_for_selector("h1:has-text('Approval Center')")
             for tab_lbl in ["All", "Executed", "Approved", "Rejected", "Expired", "Failed", "Pending"]:
                 await pg.get_by_role("button", name=tab_lbl, exact=True).click()
-            await pg.get_by_role("button", name="Review").first.click()
+            await pg.get_by_role("button", name="Review", exact=True).first.click()
             await pg.wait_for_selector("text=Immutable Request Payload")
             await pg.get_by_label("Reviewer Comment (optional)").fill("Phase 5 audit test")
             await pg.get_by_role("button", name="Approve & Execute Now").click()
@@ -415,11 +428,11 @@ async def run_audit(port: int = 4173) -> dict:
             # Settings + Probe + Appearance + Logout
             await nav.get_by_role("link", name="Settings").click()
             await pg.wait_for_selector("h1:has-text('Settings & Health')")
-            await pg.get_by_role("button", name="Probe").click()
-            await pg.get_by_role("button", name="Dark Mode").click()
-            await pg.get_by_role("button", name="Light Mode (Default)").click()
+            await pg.get_by_role("button", name="Probe", exact=True).click()
+            await pg.get_by_role("button", name="Dark Mode", exact=True).click()
+            await pg.get_by_role("button", name="Light Mode (Default)", exact=True).click()
             await pg.get_by_role("button", name="Account menu for secops-lead").click()
-            await pg.get_by_role("button", name="Sign Out").click()
+            await pg.get_by_role("button", name="Sign Out", exact=True).click()
             await pg.wait_for_selector("h1:has-text('Administrator Sign In')")
             report["interactive_clicks"].append({"screen": "settings_and_logout", "ok": True})
 
@@ -439,7 +452,7 @@ async def run_audit(port: int = 4173) -> dict:
             create_policy_btns = await pg_rb.get_by_role("button", name="Create Policy").count()
             await pg_rb.goto(f"{base_url}/approvals", wait_until="domcontentloaded")
             await pg_rb.wait_for_selector("h1:has-text('Approval Center')")
-            await pg_rb.get_by_role("button", name="Review").first.click()
+            await pg_rb.get_by_role("button", name="Review", exact=True).first.click()
             await pg_rb.wait_for_selector("text=Read-only mode")
             approve_btns = await pg_rb.get_by_role("button", name="Approve & Execute Now").count()
             report["rbac_viewer_check"] = {

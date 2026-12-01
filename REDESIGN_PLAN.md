@@ -109,13 +109,30 @@
 
 | # | Screen | Route | Auth | Before Screenshots | Verification Mode | Redesign Status | Critique / Polish | Phase 5 Verified |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Login | `/login` | Public | Done (dark & light @ 1280, 768, 360) | Live preview | Done | Done | Pending |
-| 2 | Overview *(Pilot)* | `/` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
-| 3 | Agents | `/agents` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
-| 4 | Agent Details | `/agents/:agentId` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
-| 5 | Tools | `/tools` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
-| 6 | Policies | `/policies` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
-| 7 | Approvals | `/approvals` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
-| 8 | Security Events | `/security-events` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
-| 9 | Audit Logs | `/audit-logs` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
-| 10 | Settings | `/settings` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
+| 1 | Login | `/login` | Public | Done (dark & light @ 1280, 768, 360) | Live preview (`http://127.0.0.1:4173/login`) | Done | Done | Passed (Live preview) |
+| 2 | Overview *(Pilot)* | `/` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Passed (verified against mocked API) |
+| 3 | Agents | `/agents` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Passed (verified against mocked API) |
+| 4 | Agent Details | `/agents/:agentId` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Passed (verified against mocked API) |
+| 5 | Tools | `/tools` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Passed (verified against mocked API) |
+| 6 | Policies | `/policies` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Passed (verified against mocked API) |
+| 7 | Approvals | `/approvals` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Passed (verified against mocked API) |
+| 8 | Security Events | `/security-events` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Passed (verified against mocked API) |
+| 9 | Audit Logs | `/audit-logs` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Passed (verified against mocked API) |
+| 10 | Settings | `/settings` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Passed (verified against mocked API) |
+
+## Phase 5 Verification Summary
+
+All verification runs completed cleanly after the final code edit on `redesign/impeccable`:
+
+- **Production build & unit/integration tests:** `npm --prefix frontend run build` succeeded (`2274` modules built cleanly); `npm --prefix frontend test -- --run` passed `9/9` test files (`13/13` tests).
+- **Impeccable anti-pattern & craft audit:** `.\\.agent\\skills\\impeccable\\scripts\\impeccable.cmd detect --json frontend/src frontend/index.html` returned `[]` (0 violations).
+- **Responsive captures & state coverage (`redesign-verify/verify.py --phase after --states --interactions`):** `60/60` captures (`10` screens × `2` themes × `3` viewports: `1280`, `768`, `360` px) with `0` horizontal overflow and `0` console error groups; all `27` state checks (`loading`, `empty`, `error` across all 9 protected screens) passed. Protected routes are verified against schema-faithful mocked fixtures in `redesign-verify/` (not a live backend database).
+- **Deep accessibility, contrast, keyboard, RBAC & contract audit (`redesign-verify/audit_phase5.py`):**
+  - Default theme on fresh load: Light (`Archival Vellum`, `colorScheme: "light"`, `rgb(246, 245, 241)`).
+  - Reduced motion (`prefers-reduced-motion: reduce`): respected (`transitionDuration: 1e-05s`).
+  - Keyboard & focus: Login ARIA `tablist` (`ArrowRight`/`ArrowLeft` switching + `:focus-visible` indicator) and 360px mobile navigation drawer (`Tab` loop trapped inside dialog, `Escape` closes and returns focus to menu toggle) passed.
+  - Contrast & typography sweep (`20/20` views across all 10 routes in Light and Dark): `0` WCAG AA contrast failures and `0` sub-12px computed text nodes.
+  - Interactive clicks & RBAC: all sidebar navigation links, `4/4` Overview Recharts panels, topbar notifications/theme/account controls, modals/confirm dialogs, drawers, filter presets, timeline inspection, Settings health probes/theme buttons/sign-out, and `viewer` role read-only guards passed with `0` unexpected console/HTTP errors (`GET /api/v1/auth/session` HTTP `401` on logged-out `/login` load is expected).
+  - API contract freeze: `0` contract violations across all observed calls (`unique_api_calls` in `phase5-audit.json` and `after-report.json`).
+- **Lighthouse accessibility (`npx --yes lighthouse http://127.0.0.1:4173/login --only-categories=accessibility`):** **100/100** (`0` failing audits, up from `96/100` baseline).
+- **Copy preservation:** All existing copy, headings, labels, navigation text, and client validation rules remain verbatim (the only theme label update reflects the user's explicit *"make default light not dark"* override in Checkpoint 3). Separate copy cleanup suggestions and backend capability gaps are documented in the final delivery report.
