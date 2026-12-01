@@ -24,7 +24,7 @@ Unlike unconstrained agent orchestrators or simple API proxies, AXLY Chaperone e
 
 - Desktop and tablet/mobile operator console accessed over a browser against a FastAPI gateway (`HttpOnly` `chaperone_session` cookie + `X-CSRF-Token` double-submit header).
 - Operators switch frequently between live queue triage (Approvals, Security Events), policy authoring with broad-rule risk checking, and deep forensic correlation timelines (Audit Logs).
-- High-stakes security actions (disabling active agents, approving/rejecting tool execution, creating broad `ALLOW` rules) require clear warning cues, unambiguous confirmation, and zero-mistake readability across dark (default) and light themes.
+- High-stakes security actions (disabling active agents, approving/rejecting tool execution, creating broad `ALLOW` rules) require clear warning cues, unambiguous confirmation, and zero-mistake readability across light (default) and dark themes.
 
 ## Capabilities and Constraints
 
@@ -39,7 +39,7 @@ Unlike unconstrained agent orchestrators or simple API proxies, AXLY Chaperone e
 - **Product name:** AXLY Chaperone (`Security Gateway`)
 - **Tagline:** Safe autonomy. Human control.
 - **Visual emblem:** Shield-with-checkmark icon lockup (`BrandLogo.jsx`)
-- **Themes:** Dark mode (default, persisted via `axly_chaperone_theme`) and Light mode.
+- **Themes:** Light mode (default, `Archival Vellum`, persisted via `axly_chaperone_theme`) and Dark mode (`Graphite Vault`).
 
 ## Evidence on Hand
 
