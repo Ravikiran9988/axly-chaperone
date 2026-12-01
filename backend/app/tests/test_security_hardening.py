@@ -10,8 +10,8 @@ from uuid import UUID
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from pydantic import SecretStr
-from sqlalchemy import update
+from sqlalchemy import delete, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.adapters.base import AdapterSecurityError
@@ -20,6 +20,8 @@ from app.adapters.file_adapter import resolve_sandbox_target
 from app.approvals.models import ApprovalRequest
 from app.core.config import Settings
 from app.core.database import build_session_factory
+from app.core.security import hash_password
+from app.models.admin import AdminUser
 from app.core.exceptions import AuditPersistenceError
 from app.core.logging import redact_secrets
 from app.main import create_app
@@ -38,12 +40,29 @@ async def test_request_size_limit_production_docs_disabled_and_hardened_headers(
         env="production",
         log_json=True,
         database_url="postgresql+asyncpg://postgres:StrongPass123!@localhost:5432/chaperone",
-        admin_api_key=SecretStr("axly_adm_production_test_key_0123456789abcdef_extra"),
+        admin_api_key=None,
         api_key_hash_iterations=10_000,
+        allow_admin_api_key_header=False,
+        allow_bootstrap_key_login=False,
         rate_limit_enabled=False,
         max_request_body_bytes=4096,
         sandbox_dir=str(tmp_path / "sandbox"),
     )
+    password = "Production-Test-Password-Only-123!"
+    admin = AdminUser(
+        username="production-test-admin",
+        password_hash=hash_password(
+            password,
+            iterations=prod_settings.api_key_hash_iterations,
+            pepper=prod_settings.get_api_key_pepper(),
+        ),
+        role="super_admin",
+        status="active",
+    )
+    async with build_session_factory(test_engine)() as seed_session:
+        seed_session.add(admin)
+        await seed_session.commit()
+
     app = create_app(settings=prod_settings, engine=test_engine)
     async with app.router.lifespan_context(app):
         async with AsyncClient(
@@ -62,11 +81,25 @@ async def test_request_size_limit_production_docs_disabled_and_hardened_headers(
             assert health.headers["X-Permitted-Cross-Domain-Policies"] == "none"
             assert "geolocation=()" in health.headers["Permissions-Policy"]
 
-            # Oversized body rejected with 413 before parsing
+            login = await prod_client.post(
+                "/api/v1/auth/login",
+                json={"username": "production-test-admin", "password": password},
+            )
+            assert login.status_code == 200
+            assert login.json()["role"] == "super_admin"
+            csrf_headers = {"X-CSRF-Token": login.json()["csrf_token"]}
+
+            legacy_key = await prod_client.get(
+                "/api/v1/agents", headers={"X-Admin-Key": "untrusted-shared-key"}
+            )
+            assert legacy_key.status_code == 403
+            assert legacy_key.json()["error"]["code"] == "ADMIN_KEY_HEADER_DISABLED"
+
+            # Oversized body rejected with 413 before parsing using the named-admin session.
             oversized = {"name": "a" * 5000}
             resp = await prod_client.post(
                 "/api/v1/agents",
-                headers={"X-Admin-Key": "axly_adm_production_test_key_0123456789abcdef_extra"},
+                headers=csrf_headers,
                 json=oversized,
             )
             assert resp.status_code == 413
@@ -287,17 +320,32 @@ async def test_audit_orm_immutability_and_hash_tamper_detection(
         await db_session.commit()
     await db_session.rollback()
 
-    # Core/SQL tampering (bypassing ORM listener) is detected by verify_integrity
-    await db_session.execute(
-        update(AuditEvent).where(AuditEvent.id == created_id).values(reason="FORGED REASON")
-    )
-    await db_session.commit()
+    # PostgreSQL triggers block direct SQL UPDATE/DELETE. SQLite has no equivalent
+    # database trigger in this test dialect, so verify hash-chain tampering there.
+    if db_session.get_bind().dialect.name == "postgresql":
+        with pytest.raises(DBAPIError):
+            await db_session.execute(
+                update(AuditEvent).where(AuditEvent.id == created_id).values(reason="FORGED REASON")
+            )
+        await db_session.rollback()
+        with pytest.raises(DBAPIError):
+            await db_session.execute(delete(AuditEvent).where(AuditEvent.id == created_id))
+        await db_session.rollback()
 
-    tamper_resp = await client.get("/api/v1/audit-events/integrity", headers=admin_headers)
-    assert tamper_resp.status_code == 200
-    assert tamper_resp.json()["intact"] is False
-    assert tamper_resp.json()["tampered"] == 1
-    assert str(created_id) in tamper_resp.json()["tampered_ids"]
+        intact_resp = await client.get("/api/v1/audit-events/integrity", headers=admin_headers)
+        assert intact_resp.status_code == 200
+        assert intact_resp.json()["intact"] is True
+    else:
+        await db_session.execute(
+            update(AuditEvent).where(AuditEvent.id == created_id).values(reason="FORGED REASON")
+        )
+        await db_session.commit()
+
+        tamper_resp = await client.get("/api/v1/audit-events/integrity", headers=admin_headers)
+        assert tamper_resp.status_code == 200
+        assert tamper_resp.json()["intact"] is False
+        assert tamper_resp.json()["tampered"] == 1
+        assert str(created_id) in tamper_resp.json()["tampered_ids"]
 
 
 @pytest.mark.asyncio
