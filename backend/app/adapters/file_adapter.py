@@ -594,59 +594,6 @@ def _win32_query_directory_handle(directory_handle: int) -> list[dict[str, Any]]
     entries.sort(key=lambda item: str(item["name"]).casefold())
     return entries
 
-def _win32_verify_segment_chain(
-    sandbox_root: Path, segments: list[str], *, create_parents: bool
-) -> Path:
-    file_attr_dir = 0x0010
-    if _is_reparse_or_link(sandbox_root):
-        raise AdapterSecurityError("Sandbox root cannot be a symbolic link or junction.")
-    sandbox_root.mkdir(parents=True, exist_ok=True)
-    root_handle = _win32_open_nofollow(
-        sandbox_root,
-        desired_access=0,
-        creation_disposition=3,
-        directory=True,
-    )
-    try:
-        attrs, _, resolved_root = _win32_inspect_handle(root_handle)
-        if not (attrs & file_attr_dir):
-            raise AdapterSecurityError("Sandbox root must be a regular directory.")
-    finally:
-        _win32_close(root_handle)
-
-    current = resolved_root
-    for idx, seg in enumerate(segments[:-1]):
-        current = current / seg
-        if _is_reparse_or_link(current):
-            raise AdapterSecurityError(
-                "Symbolic link or junction traversal prohibited inside sandbox."
-            )
-        if create_parents and not current.exists():
-            current.mkdir(parents=False, exist_ok=True)
-        seg_handle = _win32_open_nofollow(
-            current,
-            desired_access=0,
-            creation_disposition=3,
-            directory=True,
-        )
-        try:
-            attrs, _, final_seg = _win32_inspect_handle(seg_handle)
-            if not (attrs & file_attr_dir):
-                raise AdapterSecurityError("Sandbox parent path component is not a directory.")
-            if not final_seg.is_relative_to(resolved_root) or final_seg == resolved_root:
-                raise AdapterSecurityError("Sandbox parent escapes root boundary.")
-            _ = idx
-        finally:
-            _win32_close(seg_handle)
-
-    target = current / segments[-1]
-    if _is_reparse_or_link(target):
-        raise AdapterSecurityError("Symbolic link or junction traversal prohibited inside sandbox.")
-    if not target.is_relative_to(resolved_root) or target == resolved_root:
-        raise AdapterSecurityError("Resolved target escapes the sandbox boundary.")
-    return resolved_root
-
-
 # --- Public TOCTOU-hardened primitives shared by FileToolAdapter and VerificationEngine ---
 
 
@@ -826,7 +773,9 @@ def write_sandbox_file_atomic(
                 temporary_name,
                 desired_access=0x40000000 | 0x00010000 | 0x0080 | 0x00100000,
                 create_disposition=2,  # FILE_CREATE; random name must not already exist
-                create_options=0x40 | 0x00200000 | 0x20,  # NON_DIRECTORY + OPEN_REPARSE_POINT + SYNC
+                create_options=0x40
+                | 0x00200000
+                | 0x20,  # NON_DIRECTORY + OPEN_REPARSE_POINT + SYNC
             )
             attrs, _, final_tmp = _win32_inspect_handle(file_handle)
             if attrs & 0x0400 or attrs & 0x0010:
