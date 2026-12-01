@@ -238,7 +238,10 @@ def _win32_nt_create_relative(
     create_disposition: int,
     create_options: int,
 ) -> int:
-    """Open one child relative to an already verified directory handle (never re-resolve its path)."""
+    """Open a child relative to an already verified directory handle.
+
+    The child is never resolved again through a pathname after the parent handle is opened.
+    """
     import ctypes
     from ctypes import wintypes
 
@@ -320,7 +323,10 @@ def _win32_open_sandbox_parent_handle(
     *,
     create_parents: bool,
 ) -> tuple[int, str, Path]:
-    """Return an open parent-directory handle and leaf name, traversing only handle-relative children."""
+    """Return a verified parent handle and leaf name.
+
+    Every directory child is opened relative to the previous directory handle.
+    """
     if not segments:
         raise AdapterValidationError("Sandbox-relative path must contain a child name.")
     if _is_reparse_or_link(sandbox_root):
@@ -558,7 +564,8 @@ def _win32_query_directory_handle(directory_handle: int) -> list[dict[str, Any]]
             break
         if status != 0:
             raise AdapterSecurityError(
-                f"Handle-based sandbox directory enumeration failed (NTSTATUS 0x{unsigned_status:08X})."
+                "Handle-based sandbox directory enumeration failed "
+                f"(NTSTATUS 0x{unsigned_status:08X})."
             )
 
         used = int(io_status.Information) or len(buffer)
@@ -593,6 +600,7 @@ def _win32_query_directory_handle(directory_handle: int) -> list[dict[str, Any]]
             offset += next_offset
     entries.sort(key=lambda item: str(item["name"]).casefold())
     return entries
+
 
 # --- Public TOCTOU-hardened primitives shared by FileToolAdapter and VerificationEngine ---
 
@@ -691,7 +699,8 @@ def read_sandbox_file_verified(
                     None,
                 ):
                     raise AdapterSecurityError(
-                        f"Verified sandbox handle read failed (Win32 error {ctypes.get_last_error()})."
+                        "Verified sandbox handle read failed "
+                        f"(Win32 error {ctypes.get_last_error()})."
                     )
                 if bytes_read.value == 0:
                     break
@@ -808,7 +817,8 @@ def write_sandbox_file_atomic(
                     or bytes_written.value == 0
                 ):
                     raise AdapterSecurityError(
-                        f"Verified sandbox handle write failed (Win32 error {ctypes.get_last_error()})."
+                        "Verified sandbox handle write failed "
+                        f"(Win32 error {ctypes.get_last_error()})."
                     )
                 offset += int(bytes_written.value)
 
@@ -820,7 +830,7 @@ def write_sandbox_file_atomic(
                     f"Sandbox file flush failed (Win32 error {ctypes.get_last_error()})."
                 )
 
-            # Rename by source handle + verified parent handle. Never resolve the destination path again.
+            # Rename by source and verified parent handles; never resolve the path again.
             _win32_rename_handle_relative(file_handle, parent_handle, leaf)
             renamed = True
         finally:
