@@ -49,3 +49,6 @@ htmlcov/
 Thumbs.db
 .vscode/
 .idea/
+
+# Impeccable local state (keep PRODUCT.md and DESIGN.md tracked)
+.impeccable/
