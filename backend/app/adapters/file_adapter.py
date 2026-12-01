@@ -407,6 +407,9 @@ def _win32_rename_handle_relative(
     import ctypes
     from ctypes import wintypes
 
+    class _IoStatusBlock(ctypes.Structure):
+        _fields_ = [("Status", ctypes.c_long), ("Information", ctypes.c_size_t)]
+
     class _FileRenameInfoEx(ctypes.Structure):
         _fields_ = [
             ("Flags", wintypes.DWORD),
@@ -415,28 +418,71 @@ def _win32_rename_handle_relative(
             ("FileName", wintypes.WCHAR * 1),
         ]
 
+    class _FileRenameInfo(ctypes.Structure):
+        _fields_ = [
+            ("ReplaceIfExists", wintypes.BOOLEAN),
+            ("RootDirectory", wintypes.HANDLE),
+            ("FileNameLength", wintypes.DWORD),
+            ("FileName", wintypes.WCHAR * 1),
+        ]
+
     encoded = leaf_name.encode("utf-16-le")
-    info_size = ctypes.sizeof(_FileRenameInfoEx) + len(encoded) - ctypes.sizeof(wintypes.WCHAR)
-    buffer = ctypes.create_string_buffer(info_size)
-    info = _FileRenameInfoEx.from_buffer(buffer)
-    info.Flags = 0x1  # FILE_RENAME_FLAG_REPLACE_IF_EXISTS
-    info.RootDirectory = wintypes.HANDLE(parent_handle)
-    info.FileNameLength = len(encoded)
+    ntdll = ctypes.WinDLL("ntdll")
+    set_info = ntdll.NtSetInformationFile
+    set_info.restype = ctypes.c_long
+    io_status = _IoStatusBlock()
+
+    # Prefer FileRenameInformationEx with POSIX replacement semantics; the
+    # legacy FileRenameInformation fallback remains handle-relative and atomic.
+    ex_size = _FileRenameInfoEx.FileName.offset + len(encoded)
+    ex_buffer = ctypes.create_string_buffer(ex_size)
+    ex_info = _FileRenameInfoEx.from_buffer(ex_buffer)
+    ex_info.Flags = 0x1 | 0x2  # REPLACE_IF_EXISTS | POSIX_SEMANTICS
+    ex_info.RootDirectory = wintypes.HANDLE(parent_handle)
+    ex_info.FileNameLength = len(encoded)
     ctypes.memmove(
-        ctypes.addressof(buffer) + _FileRenameInfoEx.FileName.offset,
+        ctypes.addressof(ex_buffer) + _FileRenameInfoEx.FileName.offset,
         encoded,
         len(encoded),
     )
+    status = int(
+        set_info(
+            wintypes.HANDLE(source_handle),
+            ctypes.byref(io_status),
+            ex_buffer,
+            ex_size,
+            65,  # FileRenameInformationEx
+        )
+    )
+    if status == 0:
+        return
 
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    set_info = kernel32.SetFileInformationByHandle
-    set_info.argtypes = [wintypes.HANDLE, wintypes.INT, wintypes.LPVOID, wintypes.DWORD]
-    set_info.restype = wintypes.BOOL
-    # FileRenameInfoEx = 22. No path-based rename fallback is permitted.
-    if not set_info(wintypes.HANDLE(source_handle), 22, buffer, info_size):
-        error = ctypes.get_last_error()
+    legacy_size = _FileRenameInfo.FileName.offset + len(encoded)
+    legacy_buffer = ctypes.create_string_buffer(legacy_size)
+    legacy_info = _FileRenameInfo.from_buffer(legacy_buffer)
+    legacy_info.ReplaceIfExists = 1
+    legacy_info.RootDirectory = wintypes.HANDLE(parent_handle)
+    legacy_info.FileNameLength = len(encoded)
+    ctypes.memmove(
+        ctypes.addressof(legacy_buffer) + _FileRenameInfo.FileName.offset,
+        encoded,
+        len(encoded),
+    )
+    io_status = _IoStatusBlock()
+    legacy_status = int(
+        set_info(
+            wintypes.HANDLE(source_handle),
+            ctypes.byref(io_status),
+            legacy_buffer,
+            legacy_size,
+            10,  # FileRenameInformation
+        )
+    )
+    if legacy_status != 0:
+        unsigned_status = legacy_status & 0xFFFFFFFF
         raise AdapterSecurityError(
-            f"Handle-relative atomic sandbox rename failed (Win32 error {error})."
+            "Handle-relative atomic sandbox rename failed "
+            f"(NTSTATUS 0x{unsigned_status:08X}; extended status 0x{status & 0xFFFFFFFF:08X})."
         )
 
 
