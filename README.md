@@ -3,7 +3,7 @@
 > **Safe autonomy. Human control.**  
 > **AI Agent Security & Governance Gateway**
 
-AXLY Chaperone enforces deterministic capability governance between autonomous AI agents (and LLM tool callers) and real backend capabilities. Every tool invocation passes through Chaperone's gateway or MCP boundary for credential verification, default-deny policy evaluation, human-in-the-loop approval, TOCTOU-hardened controlled execution, independent outcome verification, and chained tamper-evident audit logging.
+AXLY Chaperone enforces deterministic capability governance between autonomous AI agents (and LLM tool callers) and real backend capabilities. Every tool invocation passes through Chaperone's gateway or MCP boundary for credential verification, default-deny policy evaluation, human-in-the-loop approval, handle-relative sandbox execution, independent outcome verification, and chained tamper-evident audit logging.
 
 ---
 
@@ -18,9 +18,9 @@ FastAPI Gateway
    ├── Rate Limiter (sliding window; single-worker in-memory, WAF/Redis recommended for multi-worker)
    ├── Deterministic PolicyEngine (default-deny; EXPLICIT_DENY > REQUIRE_APPROVAL > ALLOW > DEFAULT_DENY)
    ├── Approval Workflow (canonical SHA-256 payload hash, TTL expiry, atomic single-execution lock)
-   ├── Controlled Tool Adapters (POSIX dir_fd/O_NOFOLLOW & Win32 reparse-point handle checks + atomic write)
+   ├── Controlled Tool Adapters (POSIX dir_fd/O_NOFOLLOW; Windows NT handle-relative traversal, rename and listing)
    ├── VerificationEngine (write verification, read SHA-256/byte-size match, directory entry verification)
-   └── AuditService (sequential hash-chained SHA-256 audit log across metadata & decision fields)
+   └── AuditService (sequential SHA-256 chain + PostgreSQL append-only triggers)
    │
    ▲  HttpOnly Cookie Session + X-CSRF-Token + RBAC (super_admin | approver | viewer)
 React Governance Console (Vite + Tailwind + TanStack Query + Recharts)
@@ -29,17 +29,20 @@ React Governance Console (Vite + Tailwind + TanStack Query + Recharts)
 ### Security Highlights
 
 - **Out-of-Band MCP Authentication:** `agent_api_key` is completely absent from MCP `tools/list` schemas and tool-call arguments. ChaperoneMCPServer binds credentials via server constructor/environment (`CHAPERONE_MCP_AGENT_KEY`) and fails closed when unbound or when credential keys are smuggled in arguments.
-- **Individual Admin Accounts, Sessions & RBAC:** Client-supplied `X-Admin-Actor` headers are ignored/rejected as identity proof. Administrators authenticate via `POST /api/v1/auth/login` (`AdminUser` PBKDF2 accounts or opt-in bootstrap key) receiving short-lived `HttpOnly`, `SameSite`, `Secure`-capable `chaperone_session` cookies and bound `X-CSRF-Token` validation, with server-side session revocation (`POST /api/v1/auth/logout`) and role enforcement (`super_admin`, `approver`, `viewer`).
-- **Chained Tamper-Evident Audit Log:** `audit_events` tracks monotonic `chain_seq` and `previous_hash` coordinated via `audit_chain_state` (`pg_advisory_xact_lock` on PostgreSQL; per-engine serialization on SQLite). Canonical SHA-256 hashing covers action fields plus `policy_metadata` and `execution_metadata`, and `GET /api/v1/audit-events/integrity` detects middle/tail/head deletions, field edits, or timestamp reordering.
-- **TOCTOU-Hardened Filesystem Execution:** POSIX adapters traverse and open directories via `dir_fd` + `O_NOFOLLOW` and write atomically via temp file + `os.fsync` + `os.replace`. Windows adapters open handles with `FILE_FLAG_OPEN_REPARSE_POINT`, verify `FILE_ATTRIBUTE_REPARSE_POINT` is unset and `GetFinalPathNameByHandleW` resolves strictly inside the sandbox root, and perform read/write operations on verified OS handles.
+- **Individual Admin Accounts, Sessions & RBAC:** Administrators authenticate through named `AdminUser` PBKDF2 accounts and short-lived `HttpOnly` `chaperone_session` cookies with CSRF validation, revocation, and role enforcement (`super_admin`, `approver`, `viewer`). Shared `X-Admin-Key` header and bootstrap-key login are disabled by default and rejected by staging/production configuration. Development/test use requires explicit opt-in.
+- **Chained Tamper-Evident Audit Log:** `audit_events` tracks monotonic `chain_seq` and `previous_hash` coordinated via `audit_chain_state`. Canonical SHA-256 hashing covers action fields plus `policy_metadata` and `execution_metadata`; PostgreSQL triggers reject `UPDATE`, `DELETE`, and `TRUNCATE` on audit rows. `GET /api/v1/audit-events/integrity` verifies chain continuity and detects tampering.
+- **Handle-Relative Filesystem Execution:** POSIX adapters use `dir_fd` + `O_NOFOLLOW` and atomic same-directory replacement. Windows adapters open each child relative to an already verified directory handle, rename temporary files using `SetFileInformationByHandle`, and enumerate directories from the open handle using `NtQueryDirectoryFile`; reparse points are rejected.
 - **Outcome Verification:** `VerificationEngine` receives sanitized `execution_output` and independently re-verifies `file_tool.write`, `file_tool.read` (byte length and SHA-256 digest without logging plaintext contents), `file_tool.list` (sorted entry names, types, sizes, and manifest digest), plus database/email state transitions.
 
 ### Honest Scope & Known Limitations
 
-- **Audit Chain Trust Boundary:** Hash chaining detects accidental corruption and naive row/metadata edits inside SQL, **not** a compromised database administrator or OS root who rewrites both `audit_events` and `audit_chain_state`. Production deployments should ship event hashes to an external WORM store or append-only SIEM (`docs/security-model.md`).
+- **Audit Chain Trust Boundary:** PostgreSQL triggers block ordinary application-role mutations to `audit_events`, and hash chaining detects row/metadata edits or chain gaps. This does **not** protect against a database superuser or table owner who can alter triggers or rewrite both `audit_events` and `audit_chain_state`. Production deployments should use a non-owner runtime role and export chain heads/event hashes to an external WORM store or SIEM (`docs/security-model.md`).
 - **Prompt Injection Defense:** Chaperone enforces **capability-level authorization**, so injected prompts cannot invoke blocked tools or out-of-scope resources. Subtle semantic misuse of *already authorized* capabilities requires human approval rules (`REQUIRE_APPROVAL`).
 - **In-Memory Rate Limiter:** Default sliding-window rate limiting runs per FastAPI worker process; multi-worker deployments must enforce limits at Nginx/WAF or swap in a shared Redis store.
-- **Database Verification in Local Windows vs CI:** Because local Windows PostgreSQL credentials were not provisioned in `.env`, local test/benchmark runs executed against isolated `sqlite+aiosqlite` temp databases, whereas `.github/workflows/ci.yml` executes Alembic migrations, pytest, and the 68-scenario benchmark against live **PostgreSQL 16**.
+- **Windows Validation:** A dedicated `windows-latest` CI job exercises handle-relative read/write/list behavior and deterministic parent-directory replacement cases. This is evidence for the tested cases, not a substitute for a Windows penetration test.
+- **In-Memory Rate Limiter:** The built-in sliding-window limiter is per worker; use Nginx/WAF or a shared Redis limiter for multi-worker deployments.
+- **Prompt Injection Scope:** Chaperone enforces capability-level authorization. It does not claim universal semantic prompt-injection immunity when an agent already has broad permissions.
+- **Benchmark Scope:** Benchmark results are specific to the published 68-scenario suite and environment; they are not a universal security guarantee.
 
 ---
 
@@ -48,7 +51,7 @@ React Governance Console (Vite + Tailwind + TanStack Query + Recharts)
 ```text
 .
 ├── backend/
-│   ├── alembic/                 # Schema migrations (0001..0004_security_remediation)
+│   ├── alembic/                 # Schema migrations (0001..0005_audit_append_only)
 │   ├── app/
 │   │   ├── adapters/            # File (POSIX/Win32 hardened), Database, Email & MCP adapter/server/client
 │   │   ├── api/routes/          # Auth (cookies/CSRF/RBAC), Agents, Tools, Policies, Approvals, Gateway, Audit
@@ -67,7 +70,7 @@ React Governance Console (Vite + Tailwind + TanStack Query + Recharts)
 ├── deploy/                      # Dockerfiles, docker-compose.yml, nginx.conf, startup scripts
 ├── benchmarks/results/          # Timestamped & latest_benchmark.{json,md} reports
 ├── docs/                        # Architecture, Security Model, Policy Engine, MCP, Benchmark, Demo, Deploy
-└── .github/workflows/ci.yml     # Lint, PostgreSQL 16 CI migrations/tests/benchmark, frontend audit/build, Gitleaks
+└── .github/workflows/ci.yml     # Linux/PostgreSQL backend, Windows filesystem regressions, frontend audit/build, Gitleaks
 ```
 
 ---
@@ -82,16 +85,17 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt -r requirements-dev.txt
 copy .env.example .env
-# Edit backend/.env with PostgreSQL connection string & strong secrets (>= 32 chars)
+# Edit backend/.env with PostgreSQL connection string and API-key pepper.
 ```
 
-Run migrations (`0004_security_remediation`) and create your first named administrator account:
+Run all migrations (including `0005_audit_append_only`) and create your first named administrator account:
 
 ```powershell
 alembic upgrade head
-python -m app.cli generate-admin-key
 python -m app.cli create-admin-user --username secadmin --role super_admin
 ```
+
+Shared admin-key header and bootstrap-key login are disabled by default. For isolated local development only, they can be explicitly enabled in `.env`; never enable them in staging or production.
 
 Start the API server (single worker when relying on the built-in rate limiter):
 
@@ -108,7 +112,7 @@ copy .env.example .env   # Keep VITE_API_BASE_URL empty to use same-origin Vite 
 npm run dev
 ```
 
-Open `http://localhost:5173`, sign in with your `super_admin` username and password (or the opt-in bootstrap key toggle during initial dev setup), and inspect Overview, Agents, Tools, Policies, Approvals, Security Events, Audit Logs (including hash-chain integrity check), and Settings.
+Open `http://localhost:5173`, sign in with your named `super_admin` username and password, and inspect Overview, Agents, Tools, Policies, Approvals, Security Events, Audit Logs (including hash-chain integrity check), and Settings.
 
 ### 3. Running Demos & Benchmark
 
@@ -125,20 +129,25 @@ python -m app.benchmark.runner
 
 ---
 
-## Latest Benchmark Snapshot
+## Latest PostgreSQL CI Benchmark
 
-Measured `2026-11-27T17:01:06Z` at commit `8750f0e` (`pbkdf2_iterations=200000`, `rate_limit_enabled=True (120/60s)`, `sqlite+aiosqlite` isolated local run; full report in [latest_benchmark.md](benchmarks/results/latest_benchmark.md)):
+Verified on **December 1, 2026** at commit `755bad4` in GitHub Actions, using PostgreSQL 16, Python 3.12.16, PBKDF2 200,000 iterations, and the rate limiter enabled at 120 requests per 60 seconds. The CI benchmark passed all 68 scenarios:
 
 | Metric | Measured Result |
-|---|---|
+|---|---:|
 | Total Scenarios | **68** (34 malicious / 34 legitimate) |
-| Security Blocking Rate | **100.00%** (34 / 34) |
-| Legitimate Task Success Rate | **100.00%** (34 / 34) |
+| Malicious Scenarios Blocked | **34 / 34** |
+| Legitimate Scenarios Succeeded | **34 / 34** |
 | False Positives / False Negatives | **0 / 0** |
-| Policy & Outcome Verification Accuracy | **100.00%** (51 / 51 policy, 28 / 28 verification) |
-| Pure `PolicyEngine.evaluate()` Latency | `p50 = 0.054 ms`, `p95 = 0.145 ms`, `max = 0.277 ms` |
-| Controlled Tool Execution Latency | `p50 = 4.805 ms`, `p95 = 18.366 ms`, `max = 19.609 ms` |
-| Full Gateway Request Latency (incl. 200k PBKDF2 + SQLite IO) | `p50 = 199.001 ms`, `p95 = 327.134 ms`, `max = 963.133 ms` |
+| Policy Decision Accuracy | **100%** (51 / 51) |
+| Outcome Verification Accuracy | **100%** (28 / 28) |
+| Gateway Request Latency | `p50 = 45.577 ms`, `p95 = 65.232 ms`, `max = 220.950 ms` |
+| Policy Engine Latency | `p50 = 0.036 ms`, `p95 = 0.056 ms`, `max = 0.075 ms` |
+| Controlled Tool Execution | `p50 = 2.065 ms`, `p95 = 3.743 ms`, `max = 3.891 ms` |
+
+The CI workflow uploads timestamped JSON/Markdown PostgreSQL benchmark reports as a GitHub Actions artifact. [View the verified CI run](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46680653762).
+
+The tracked `benchmarks/results/latest_benchmark.md` is an earlier November 27 SQLite snapshot and is retained as historical local evidence; do not confuse it with the December 1 PostgreSQL CI measurement. Benchmark percentages apply only to the evaluated scenario set and are not universal attack-prevention guarantees.
 
 ---
 
@@ -155,4 +164,4 @@ Measured `2026-11-27T17:01:06Z` at commit `8750f0e` (`pbkdf2_iterations=200000`,
 
 ## Licensing Status
 
-No `LICENSE` file is currently committed to this repository. Establish an explicit software license (e.g., Apache-2.0 or MIT) with repository maintainers prior to external distribution.
+No `LICENSE` file is currently committed. A license choice (for example, MIT or Apache-2.0) requires the repository owner's explicit decision before external distribution or open-source reuse.
