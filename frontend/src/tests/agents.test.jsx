@@ -11,7 +11,7 @@ describe('Agent registration and one-time key security', () => {
     const calls = installMockApiAdapter(({ method, url, body }) => {
       // Axios can provide either a relative or absolute URL to a custom adapter.
       // Normalize it so the registration mock cannot silently miss the request.
-      const route = new URL(url, 'http://localhost').pathname.replace(/\\/+$/, '') || '/';
+      const route = new URL(url, 'http://localhost').pathname.replace(/\/+$/, '') || '/';
       if (route === '/health') return { data: { status: 'ok', service: 'AXLY Chaperone', version: '0.1.0' } };
       if (route === '/ready') return { data: { status: 'ready', service: 'AXLY Chaperone', database: 'connected' } };
       if (method === 'GET' && route === '/api/v1/agents') {
@@ -53,7 +53,7 @@ describe('Agent registration and one-time key security', () => {
       calls.some(
         ({ method, url }) =>
           method === 'POST' &&
-          new URL(url, 'http://localhost').pathname.replace(/\\/+$/, '') === '/api/v1/agents'
+          new URL(url, 'http://localhost').pathname.replace(/\/+$/, '') === '/api/v1/agents'
       )
     ).toBe(true);
     expect(agents).toHaveLength(1);
