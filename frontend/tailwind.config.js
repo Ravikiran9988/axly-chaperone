@@ -25,14 +25,6 @@ export default {
           ink: 'rgb(var(--accent-ink) / <alpha-value>)',
           text: 'rgb(var(--accent-text) / <alpha-value>)',
         },
-        /* Temporary Graphite Vault bridge for untouched Phase 4 screens */
-        obsidian: {
-          950: '#111214',
-          900: '#17191C',
-          850: '#1C1F24',
-          800: '#22262C',
-          700: '#2C313A',
-        },
       },
       borderColor: {
         hairline: 'var(--border-subtle)',

@@ -118,4 +118,4 @@
 | 7 | Approvals | `/approvals` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
 | 8 | Security Events | `/security-events` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
 | 9 | Audit Logs | `/audit-logs` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
-| 10 | Settings | `/settings` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Pending | Pending | Pending |
+| 10 | Settings | `/settings` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
