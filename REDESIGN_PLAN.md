@@ -8,148 +8,114 @@
 
 ## Phase 0: Identity, Safety, Baseline & Frozen Contract
 
-### 1. Detected Project Brief
-- **Name:** **AXLY Chaperone** (from `frontend/package.json` `"axly-chaperone-frontend"`, `README.md` `# AXLY Chaperone`, `frontend/index.html` `<title>`, and `BrandLogo.jsx`)
+### 1. Detected Project Brief (Confirmed at Checkpoint 1)
+- **Name:** **AXLY Chaperone** (`axly-chaperone-frontend`, `README.md`, `index.html`, `BrandLogo.jsx`)
 - **Category:** AI Agent Security & Governance Gateway — Administrative Control Plane
 - **Audience:** Security administrators, SecOps leads, human approvers, and governance viewers overseeing autonomous AI agents and LLM tool invocations (`super_admin`, `approver`, `viewer` RBAC roles)
-- **Tagline:** `"Safe autonomy. Human control."` (`README.md`, `Sidebar.jsx`, `Login.jsx`)
+- **Tagline:** `"Safe autonomy. Human control."` *(kept verbatim)*
 - **Existing Brand Assets to Keep:**
   - `BrandLogo.jsx` inline SVG shield-with-checkmark icon + `"AXLY Chaperone"` / `"Security Gateway"` lockup
-  - Typography family declarations in `frontend/index.html` (`Inter` & `JetBrains Mono` from Google Fonts) — subject to Phase 2 typography direction review
-  - Theme persistence key `axly_chaperone_theme` in `ThemeContext.jsx`
-  - All existing verbatim copy, field names, and validation rules unless copy edits are approved separately
+  - Theme storage key `axly_chaperone_theme` in `ThemeContext.jsx`
+  - All existing copy, labels, and form validation rules kept verbatim unless copy edits are explicitly approved separately
 - **Frontend Stack:** React 18.3.1, Vite 6.4.6, Tailwind CSS 3.4.19 (`darkMode: 'class'`), React Router DOM 7.18.7, TanStack React Query 5.108.4, Axios 1.21.1, React Hook Form 7.92.0 + Zod 4.6.7 + `@hookform/resolvers`, Recharts 2.15.4, Lucide React 0.468.0, Vitest 2.1.9 + Testing Library + jsdom
-- **Supported Themes:** Dark (default, `html.dark`, custom `obsidian` scale `#090B10`–`#212838`) and Light (`html` without `.dark`, `slate` palette)
-- **Screens Behind Login:** **Yes.** 9 of 10 routes are wrapped in `ProtectedRoute` and redirect to `/login` without a valid `HttpOnly` admin session cookie. Only `/login` is publicly reachable unauthenticated.
+- **Supported Themes:** Dark (default, `html.dark`) and Light (`html` without `.dark`)
+- **Screens Behind Login:** 9 of 10 routes are wrapped in `ProtectedRoute` (`/` through `/settings`). Tested in browser via `redesign-verify/` Playwright route interception against mocked schema-faithful API fixtures (no auth code modifications, no created accounts, no real user data).
 
 ### 2. Safety & Git Status
-- Verified clean working tree on `main` (`cea133c`).
+- Clean working tree confirmed on `main` (`cea133c`).
 - Created and checked out `redesign/impeccable`.
+- Host ports `5173` and `8000` belong to a separate app (`AXLY Gateway`) and are never touched; verification uses port `4173` (`vite preview`) and `5174` (`vite` dev) with `VITE_PROXY_TARGET=http://127.0.0.1:59999`.
 
 ### 3. Baseline Results (Captured 2026-12-01)
 | Check | Command / Tool | Outcome | Notes |
 |---|---|---|---|
-| Dependencies | `npm --prefix frontend ls --depth=0` & `npm --prefix frontend ci --dry-run` | Passed | Existing `frontend/node_modules` intact (`axios@1.21.1`, `react@18.3.1`, `vite@6.4.6`, etc.); dry-run clean. |
-| Unit / Integration Tests | `npm test` (`vitest run`) | **Passed** | 9 test files passed, 13 tests passed in 62.35s (Recharts `ResponsiveContainer` emits expected `width(0)/height(0)` warnings in jsdom). |
-| Production Build | `npm run build` (`vite build`) | **Passed** | Built 2271 modules in 24.26s (`dist/index.html` 1.24 kB, CSS 33.86 kB, 5 JS chunks). |
-| Local Run / Environment | `vite preview` + port probe | **Partial** | `vite preview` serves `dist/` cleanly on free port `4174`. Note: host ports `5173` & `8000` are occupied by a separate project (`AXLY Gateway`), and `backend/.env` does not exist — no AXLY Chaperone backend is currently running. |
-| Lighthouse Accessibility | `where.exe lighthouse` / `require.resolve('lighthouse')` | **Unavailable** | Lighthouse is not installed locally. Playwright headless Edge checks ran instead (`0` horizontal overflow on `/login` at 1280/768/360px in dark & light modes). |
+| Dependencies | `npm --prefix frontend ls --depth=0` & `npm --prefix frontend ci --dry-run` | **Passed** | Clean dependency tree; `dist/` = 1,078.5 KB raw (295.7 KB gzip; `vendor-charts` 108.1 KB gzip). |
+| Unit / Integration Tests | `npm test` (`vitest run`) | **Passed** | 9 test files passed, 13 tests passed in 62.35s. |
+| Production Build | `npm run build` (`vite build`) | **Passed** | Built 2271 modules in 24.26s (`dist/index.html` + CSS + 5 JS chunks). |
+| Lighthouse Accessibility (`/login`) | `npx --yes lighthouse http://127.0.0.1:4173/login --only-categories=accessibility` | **96 / 100** | 1 serious failing audit: `color-contrast` on `footer.mx-auto` (`4.13:1` `#64748b` on `#090b10` at `11px`). |
+| Playwright Baseline (`redesign-verify/`) | `redesign-verify/verify.py` (mocked API on 9 protected routes + public `/login`) | **Completed** | All 60 screenshots (`10` screens × `2` themes × `3` widths) + `27/27` state checks (`loading`, `empty`, `error`) + `0` console errors. Found document horizontal overflow on `overview` at `360px` & `390px` and column clipping on 5/6 tables at `1280px`. |
 
 ### 4. Frozen Frontend Contract
-
-#### Routes (`frontend/src/app/router.jsx`)
-1. `/login` — `Login` (Public)
-2. `/` — `Overview` (Protected)
-3. `/agents` — `Agents` (Protected)
-4. `/agents/:agentId` — `AgentDetails` (Protected)
-5. `/tools` — `Tools` (Protected)
-6. `/policies` — `Policies` (Protected)
-7. `/approvals` — `Approvals` (Protected)
-8. `/security-events` — `SecurityEvents` (Protected)
-9. `/audit-logs` — `AuditLogs` (Protected)
-10. `/settings` — `Settings` (Protected)
-- `*` — Redirects to `/`
-
-#### API Calls (`frontend/src/services/*.js`)
-| Service | Method | Path | Purpose |
-|---|---|---|---|
-| `health.js` | `GET` | `/health` | Gateway liveness & latency measurement |
-| `health.js` | `GET` | `/ready` | Database readiness check |
-| `auth.js` | `POST` | `/api/v1/auth/login` | Session login (`{ username, password }` or `{ admin_key }`) |
-| `auth.js` | `GET` | `/api/v1/auth/session` | Validate current `HttpOnly` cookie session & refresh CSRF token |
-| `auth.js` | `POST` | `/api/v1/auth/logout` | Server-side session revocation |
-| `agents.js` | `GET` | `/api/v1/agents` | Paginated agent list (filters/pagination) |
-| `agents.js` | `GET` | `/api/v1/agents/:agentId` | Single agent details |
-| `agents.js` | `POST` | `/api/v1/agents` | Register agent (one-time API key reveal) |
-| `agents.js` | `PATCH` | `/api/v1/agents/:agentId/status` | Activate/disable agent |
-| `tools.js` | `GET` | `/api/v1/tools` | Paginated tool registry list |
-| `tools.js` | `GET` | `/api/v1/tools/:toolName` | Single tool details |
-| `tools.js` | `POST` | `/api/v1/tools` | Register tool |
-| `tools.js` | `PATCH` | `/api/v1/tools/:toolName` | Update tool metadata / enabled status |
-| `policies.js` | `GET` | `/api/v1/policies` | Paginated policy rules |
-| `policies.js` | `GET` | `/api/v1/policies/:policyId` | Single policy rule |
-| `policies.js` | `POST` | `/api/v1/policies` | Create policy rule |
-| `policies.js` | `PATCH` | `/api/v1/policies/:policyId` | Update policy rule |
-| `approvals.js` | `GET` | `/api/v1/approvals` | Paginated approval requests & pending badge polling |
-| `approvals.js` | `GET` | `/api/v1/approvals/:approvalId` | Approval detail |
-| `approvals.js` | `POST` | `/api/v1/approvals/:approvalId/approve` | Approve & optionally execute (`{ comment, execute_now }`) |
-| `approvals.js` | `POST` | `/api/v1/approvals/:approvalId/reject` | Reject approval (`{ comment }`) |
-| `audit.js` | `GET` | `/api/v1/audit-events` | Paginated audit/security events & correlation timeline (`order=asc`) |
-| `audit.js` | `GET` | `/api/v1/audit-events/:eventId` | Single audit event detail |
-
-#### Auth Flow (`AuthContext.jsx`, `api.js`, `auth.js`, `ProtectedRoute.jsx`)
-- Credentials stay strictly in server-issued `HttpOnly` `chaperone_session` cookie (with `withCredentials: true`); never in `localStorage` or `sessionStorage`.
-- CSRF synchronizer token (`chaperone_csrf` cookie / `csrf_token` JSON field) stored in memory only and injected as `X-CSRF-Token` on `POST`, `PUT`, `PATCH`, `DELETE`.
-- Global interceptor catches `401` and `ADMIN_NOT_CONFIGURED`, clears in-memory state + React Query cache, and redirects to `/login` with notice.
-- Client-side 30-minute inactivity auto-lock calls `POST /api/v1/auth/logout`.
-- Client RBAC derivations: `canApprove` (`super_admin`, `approver`) and `canManageConfig` (`super_admin`).
-
-#### Third-Party Integrations
-- **Google Fonts** (`https://fonts.googleapis.com` / `https://fonts.gstatic.com` in `frontend/index.html` for `Inter` & `JetBrains Mono`).
-- No third-party analytics, auth providers, or external JS SDKs.
-
-#### Baseline "Before" Screenshots
-Stored under `C:\Users\ADMIN\.gemini\antigravity\brain\f6bdf6d9-3e4b-4e2d-ac39-20ba5daa4ec1\screenshots\before\`:
-- `/login`: `login-dark-1280.png`, `login-dark-768.png`, `login-dark-360.png`, `login-light-1280.png`, `login-light-768.png`, `login-light-360.png` (0 horizontal overflow on all 6 captures; isolated from host port 8000).
-- Protected screens (9 routes): Blocked at `/login` pending Checkpoint 1 test credentials / local backend instructions (marked **pending access** below).
+- **Routes (10):** `/login`, `/`, `/agents`, `/agents/:agentId`, `/tools`, `/policies`, `/approvals`, `/security-events`, `/audit-logs`, `/settings` (`*` → `/`).
+- **API Endpoints:**
+  - `GET /health`, `GET /ready`
+  - `POST /api/v1/auth/login`, `GET /api/v1/auth/session`, `POST /api/v1/auth/logout`
+  - `GET /api/v1/agents`, `GET /api/v1/agents/:agentId`, `POST /api/v1/agents`, `PATCH /api/v1/agents/:agentId/status`
+  - `GET /api/v1/tools`, `GET /api/v1/tools/:toolName`, `POST /api/v1/tools`, `PATCH /api/v1/tools/:toolName`
+  - `GET /api/v1/policies`, `GET /api/v1/policies/:policyId`, `POST /api/v1/policies`, `PATCH /api/v1/policies/:policyId`
+  - `GET /api/v1/approvals`, `GET /api/v1/approvals/:approvalId`, `POST /api/v1/approvals/:approvalId/approve`, `POST /api/v1/approvals/:approvalId/reject`
+  - `GET /api/v1/audit-events`, `GET /api/v1/audit-events/:eventId`
+- **Auth Flow:** Server-issued `HttpOnly` `chaperone_session` cookie + in-memory `chaperone_csrf` / `X-CSRF-Token`, 30-min idle lock, global 401/`ADMIN_NOT_CONFIGURED` handler, RBAC (`super_admin`, `approver`, `viewer`).
+- **Third-Party Integrations:** Google Fonts (`fonts.googleapis.com` / `fonts.gstatic.com`).
 
 ---
 
-## Phase 1: Impeccable Installation Plan (Awaiting Checkpoint 1 Approval)
+## Phase 1: Impeccable Installation (Completed)
+- **Installed Command:** `npx impeccable install -y --providers=antigravity --scope=project --no-hooks`
+- **Installed Artifacts:**
+  - `.agent/skills/impeccable/` (`v4.12.1`, `SKILL.md`, `reference/*.md`, `scripts/impeccable.cmd`, `scripts/*`)
+  - Engine binary `v0.1.33` cached at `C:\Users\ADMIN\.impeccable\bin\0.1.33\impeccable.exe` (SHA-256 verified)
+  - `.impeccable/config.json` created with `{"telemetry": false}`
+  - `.gitignore` updated to ignore `.impeccable/` (keeping `PRODUCT.md` and `DESIGN.md` tracked)
+  - `PRODUCT.md` created at repo root (`impeccable:product-schema 1`)
+- **Verification:** Ran `.\.agent\skills\impeccable\scripts\impeccable.cmd telemetry status` (`telemetry: off`) and `.\.agent\skills\impeccable\scripts\impeccable.cmd context`.
+- **Available Commands (24):**
+  - Plan & Setup: `init`, `document`, `shape`, `extract` *(+ deprecated `craft`)*
+  - Review: `critique`, `audit`
+  - Steer: `bolder`, `quieter`, `distill`, `colorize`, `typeset`, `layout`, `animate`, `delight`, `overdrive`
+  - Finish: `polish`, `harden`, `clarify`, `adapt`, `optimize`, `onboard`
+  - Iterate Live: `live`, `generate`
+- **Phase Mapping:** Phase 2 (`critique`, `audit`, `concept-seed`, `shape`) → Phase 3 (`extract`, `typeset`, `colorize`, `layout`, `animate`, `critique`, `polish`, `adapt`, `harden`) → Phase 4 (`layout`, `harden`, `onboard`, `critique`, `polish`, `adapt`) → Phase 5 (`audit`, `optimize`, `detect`, `document`).
 
-### 1. Compatibility Check (`pbakaus/impeccable` v4.12.1 / engine v0.1.33)
-- Verified against official `README.md` and `docs/HARNESSES.md` in `pbakaus/impeccable`.
-- **Google Antigravity is explicitly supported:**
-  - Skills directory (project level): `.agent/skills/impeccable/` (`SKILL.md`, `reference/`, `scripts/`).
-  - Hooks manifest (project level): `.agents/hooks.json` (`PostToolUse` & `Stop` hooks).
-  - Note on Windows hooks: the official `.agents/hooks.json` uses POSIX shell guard syntax (`[ ! -f "../.agent/skills/impeccable/scripts/impeccable" ] || ...`). Also `.agent/skills/impeccable/scripts/impeccable.cmd` provides native Windows CMD/PowerShell invocation.
+---
 
-### 2. Exact Download, Write & Execution Inventory
-- **Command to execute (project level only):**
-  `npx impeccable install -y --providers=antigravity --scope=project` (or `--no-hooks` if hooks are declined).
-- **Network calls:**
-  1. `npx` fetches npm package `impeccable@4.12.1` (and optional `@impeccable/cli-windows-x64@0.1.33` if available) from `https://registry.npmjs.org` into npm's `_npx` cache.
-  2. `impeccable install` downloads the skill bundle archive from `https://impeccable.style/api/download/bundle/universal` into `%TEMP%\impeccable-update-*.zip` (signature/checksum verified).
-  3. Engine installer/launcher downloads `impeccable-windows-x64.exe` (`v0.1.33`) from `https://github.com/pbakaus/impeccable/releases/download/engine-v0.1.33/impeccable-windows-x64.exe` into `%USERPROFILE%\.impeccable\bin\0.1.33\impeccable.exe` (fail-closed SHA-256 verified against `engine-checksums.txt`: `c65f668ed800d3aca6dc9a443aa1c84c6d6d3d2e5fa86a73795ec8ec01304366`).
-  4. During future design runs, `concept-seed` / `context` contacts `https://impeccable.style/api/roll`, `/api/chosen`, and `/api/version` unless telemetry is disabled (`"telemetry": false` in `.impeccable/config.json` or `DO_NOT_TRACK=1`).
-- **Files written in project root:**
-  - `.agent/skills/impeccable/SKILL.md`
-  - `.agent/skills/impeccable/reference/*.md`
-  - `.agent/skills/impeccable/scripts/*` (`impeccable`, `impeccable.cmd`, `VERSION`, `engine-checksums.txt`, `command-metadata.json`, `data/*`, `live-browser*.js`, `modern-screenshot.umd.js`)
-  - `.agents/hooks.json` (unless `--no-hooks` is requested)
-  - `.impeccable/` working files (`PRODUCT.md`, `DESIGN.md`, `.impeccable/config.json`, `.impeccable/config.local.json`) during Phase 2+ and `.gitignore` exclusions for ephemeral Impeccable artifacts.
-- **Flagged remote script / binary execution:**
-  - `npx impeccable` executes `cli/bin/cli.js` downloaded from npm, which in turn executes the precompiled native binary `impeccable-windows-x64.exe` fetched from GitHub Releases (SHA-256 verified).
-  - If `--no-hooks` is omitted, `.agents/hooks.json` registers `PostToolUse` and `Stop` command hooks executing `../.agent/skills/impeccable/scripts/impeccable hook`.
+## Phase 2: Read-Only Audit & Design Direction (Approved at Checkpoint 2)
 
-### 3. Impeccable Commands & Planned Phase Mapping
-All 24 commands documented in `pbakaus/impeccable` (`command-metadata.json`):
-- **Plan & Setup:** `init`, `document`, `shape`, `extract` *(+ deprecated alias `craft`)*
-- **Review:** `critique`, `audit`
-- **Steer:** `bolder`, `quieter`, `distill`, `colorize`, `typeset`, `layout`, `animate`, `delight`, `overdrive`
-- **Finish:** `polish`, `harden`, `clarify`, `adapt`, `optimize`, `onboard`
-- **Iterate Live:** `live`, `generate`
+### 1. Synthesized Audit Findings (Dual-Agent Assessment A + Assessment B)
+- **Method:** Dual-agent read-only review (`Assessment A`: design & code audit across all 10 routes/components/schemas; `Assessment B`: `impeccable detect` + Lighthouse + Playwright telemetry across 10 routes × 2 themes × 4 viewports against mocked API).
+- **Scores:**
+  - **Design Heuristics (`Assessment A`):** **22 / 40** (Acceptable — high cognitive load `5/8` failures; category-generic obsidian+sky SaaS look)
+  - **Technical Audit (`Assessment A`):** **9 / 20** (Poor — Accessibility `2/4`, Performance `2/4`, Theming `2/4`, Responsive `1/4`, Implementation Integrity `2/4`)
+  - **Detector & Telemetry (`Assessment B`):**
+    - `impeccable detect http://127.0.0.1:4175/login`: **5 findings** at 1280×800 (2 warnings: `tiny-text` 11px, `low-contrast` `4.1:1` footer; 3 advisories: `straggler`, placeholder contrast `4.1:1`). Static source scan returned `[]` (regex-only blindspot on JSX).
+    - **Document horizontal overflow:** `overview` overflows `+132px` at `360x800` and `+102px` at `390x844` (`scrollWidth=492` because grid children in `Overview.jsx` lack `min-w-0` around `truncate` text).
+    - **Desktop `1280px` column clipping:** **5 of 6 data tables** (`Agents`, `Tools`, `Policies`, `Security Events`, `Audit Logs`) clip right-side `Actions`, `Execution`, `Verification`, and `Correlation` columns inside `.overflow-x-auto` at `1280x800`!
+    - **Mobile popover clipping:** `Topbar` notification popover (`w-80`) clips `-62px` off the left viewport edge at `360px`.
+    - **Keyboard & Dialog A11y Blockers (P0/P1):** `<tr onClick>` in `SecurityEvents` & `AuditLogs` is completely unreachable by keyboard; `Modal`, `Drawer`, `ConfirmDialog`, and mobile `Sidebar` lack focus traps, focus return, and unique title IDs; filter `<input>`/`<select>` elements use `focus:outline-none` with no focus ring; Topbar popovers ignore `Escape`; `Login` tabs lack `aria-controls`/arrow-key nav; no skip-to-main link; zero `prefers-reduced-motion` rules.
+    - **Light-mode contrast failures (P1):** `bg-sky-600` (`4.10:1`), `bg-emerald-600` (`3.77:1`), `text-sky-600` (`4.10:1`), `text-slate-400` (`2.56:1`), `amber-600` badge (`2.68–2.84:1`), `rose-500` (`3.60:1`), and hardcoded dark Recharts ticks/legends (`#94a3b8` `2.56:1`, `#f59e0b` `2.15:1`) fail WCAG AA 4.5:1.
+    - **State & RBAC gaps (P0/P1):** `canApprove`/`canManageConfig` in `AuthContext.jsx` are never checked in UI; `?highlight=` deep link on `Approvals` fails silently during loading/error; `AgentDetails` sub-queries, `Tools` drawer policies, and `Settings` health failures show empty/static states instead of errors; `AuditLogs` closing timeline leaves `correlationFilter` stuck; `Overview` makes 11–17 calls/30s and flips metric semantics >100 events; `Settings` renders internal dev backlog notes.
+- **Under-Used Backend Data:**
+  - **Already returned in existing API payloads:** `AuditEventResponse.chain_seq`, `previous_hash`, `record_hash`, `event_type` (omitted from `AuditLogs` table!), `approval_id`, `reviewed_at`, `policy_id`, `policy_version`, `reviewer_id`, `verification_outcome`; `AdminSessionResponse.expires_at`; `ApprovalResponse.reviewer_id`/`reviewed_at`/`reviewer_comment` on resolved tabs.
+  - **Unused backend routes (outside frozen frontend contract — reported in gaps list, NOT added):** `GET /api/v1/audit-events/integrity`, `GET/POST/PATCH /api/v1/auth/users`, `GET /api/v1/audit-events?approval_id=`.
 
-**Planned Usage per Phase:**
-- **Phase 1 verification:** `context` (via `.agent/skills/impeccable/scripts/impeccable.cmd context`) + `init` (to capture `PRODUCT.md`).
-- **Phase 2 (Audit & Direction):** `audit` + `critique` (read-only assessment of current UI/UX/a11y) and `shape` / `new-work` (design direction & `DESIGN.md` replacement spec).
-- **Phase 3 (Foundation & Pilot):** `extract` + `typeset` + `colorize` + `layout` + `animate` (tokens, shell, primitives, pilot screen) followed by `critique` + `polish` + `adapt` + `harden`.
-- **Phase 4 (Remaining Screens):** `layout` + `harden` + `onboard` (empty/loading/error states) + `critique` + `polish` + `adapt` per screen (note: `clarify` copy proposals collected separately without altering verbatim copy unapproved).
-- **Phase 5 (Verification):** `audit` + `optimize` + `detect` (static + rendered URL checks).
+### 2. Proposed Design Direction (Seed Reference: `seed:a6322ebc8d900550`)
+- **Concept ("Precision Governance Ledger"):** Transform AXLY Chaperone from a generic dark-blue cloud SaaS template into an authoritative, calm **Security Governance & Cryptographic Audit Ledger** inspired by Swiss typographic technical manuals and archival verification ledgers. Every surface prioritizes deterministic decision legibility (`ALLOW`, `DENY`, `REQUIRE_APPROVAL`, `VERIFIED`, `FAILED`), unclipped 1280px operational tables, visible precedence hierarchy, and cryptographic hash-chain provenance without decorative noise.
+- **Typography:** **`Public Sans`** (UI & headings — crisp civic/operational neo-grotesque replacing `Inter`) + **`JetBrains Mono`** (strictly for IDs, correlation traces, hashes, resource scopes, and timestamps with `tabular-nums`). Fixed rem scale (`12px` minimum for badges/captions so zero `<12px` micro-text exists, `13px` dense table/control text, `14px` body, `18px`/`22px`/`26px` clear `h1 > h2 > h3` hierarchy).
+- **Palette & Meaningful Status Colors (WCAG AA >= 4.5:1 in both themes):**
+  - **Dark ("Graphite Vault", default):** `#111214` canvas, `#17191C` elevated surface, `#1C1F24` secondary rail/toolbar layer, `rgba(255,255,255,0.10)` hairline borders, `#F2F4F7` primary ink, `#B4BCC8` secondary ink.
+  - **Light ("Archival Vellum"):** `#F6F5F1` warm paper canvas, `#FFFFFF` elevated surface, `#ECEAE3` secondary rail/toolbar layer, `rgba(20,22,26,0.12)` hairline borders, `#14161A` primary ink, `#4A5260` secondary ink.
+  - **Primary Accent ("Signal Cobalt"):** `#15499E` (white ink, >8:1) in Light; `#63A4FF` (`#0C1320` ink on solid, `#78B3FF` text links) in Dark.
+  - **Semantic Status:** Forest Green (`ALLOW`/`ACTIVE`/`VERIFIED`), Signal Ochre (`REQUIRE_APPROVAL`/`PENDING`/`MEDIUM`), Vermilion Red (`DENY`/`BLOCKED`/`REJECTED`/`FAILED`/`HIGH`), Deep Crimson (`CRITICAL` — replaces purple/fuchsia), Neutral Pewter (`DISABLED`/`EXPIRED`/`N/A`).
+- **Spacing, Radii, Borders, Shadows:** Architectural `6px` cards/drawers, `4px` inputs/buttons/badges, `1px` crisp borders at rest (no resting drop shadows, no `border-l-4` side tabs), soft elevation shadows strictly on floating modals/drawers/popovers, `>= 24px`/`44px` mobile hit targets.
+- **Motion Principles:** Crisp `150ms–200ms cubic-bezier(0.2, 0, 0, 1)` state transitions only; zero decorative entrance choreography; full `@media (prefers-reduced-motion: reduce)` CSS and chart support.
+- **Theme Strategy:** Full Dual Theme (`dark` default + `light`), semantic CSS custom properties (`--bg-canvas`, `--bg-surface`, `--bg-rail`, `--text-primary`, `--text-secondary`, `--accent`, `--border-subtle`, status tokens) synced before first paint via inline head script (eliminating light-mode flash) and shared directly by Recharts!
+- **Navigation & Layout:** Collapsible `248px` left rail (`--bg-rail`) + sticky `56px` topbar (`--bg-surface`, no backdrop-blur) + skip-to-main link + `<h1>` placed inside `<main>` + focus-trapped accessible `Modal`/`Drawer`/mobile `Sidebar` + responsive popover bounds. **Pilot screen:** **`Overview`** (`/` — most data-heavy view + current 360px overflow).
+- **Data Visualization:** Theme-tokenized Recharts wrappers with SVG contrast-safe axis ticks/legends, integer step/bar clarity (replacing smooth splines on sparse buckets), responsive mobile axis labels, and accessible tabular summaries.
+- **Deliberately Avoided:** Obsidian-cyan AI-SaaS cliché, gradients/glows/glassmorphism, 10 equal-weight double-counted KPI boxes, `border-l-4` row bars, `Inter` font, fuchsia/purple critical badges, clipped desktop tables, `<12px` micro-text.
 
 ---
 
 ## Screen Checklist
 
-| # | Screen | Route | Auth | Before Screenshots | Redesign Status | Critique / Polish | Phase 5 Verified |
-|---|---|---|---|---|---|---|---|
-| 1 | Login | `/login` | Public | Done (dark & light @ 1280, 768, 360) | Pending | Pending | Pending |
-| 2 | Overview | `/` | Protected | Pending access | Pending | Pending | Pending |
-| 3 | Agents | `/agents` | Protected | Pending access | Pending | Pending | Pending |
-| 4 | Agent Details | `/agents/:agentId` | Protected | Pending access | Pending | Pending | Pending |
-| 5 | Tools | `/tools` | Protected | Pending access | Pending | Pending | Pending |
-| 6 | Policies | `/policies` | Protected | Pending access | Pending | Pending | Pending |
-| 7 | Approvals | `/approvals` | Protected | Pending access | Pending | Pending | Pending |
-| 8 | Security Events | `/security-events` | Protected | Pending access | Pending | Pending | Pending |
-| 9 | Audit Logs | `/audit-logs` | Protected | Pending access | Pending | Pending | Pending |
-| 10 | Settings | `/settings` | Protected | Pending access | Pending | Pending | Pending |
+| # | Screen | Route | Auth | Before Screenshots | Verification Mode | Redesign Status | Critique / Polish | Phase 5 Verified |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Login | `/login` | Public | Done (dark & light @ 1280, 768, 360) | Live preview | Pending | Pending | Pending |
+| 2 | Overview *(Pilot)* | `/` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | In Progress | Pending | Pending |
+| 3 | Agents | `/agents` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Pending | Pending | Pending |
+| 4 | Agent Details | `/agents/:agentId` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Pending | Pending | Pending |
+| 5 | Tools | `/tools` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Pending | Pending | Pending |
+| 6 | Policies | `/policies` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Pending | Pending | Pending |
+| 7 | Approvals | `/approvals` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Pending | Pending | Pending |
+| 8 | Security Events | `/security-events` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Pending | Pending | Pending |
+| 9 | Audit Logs | `/audit-logs` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Pending | Pending | Pending |
+| 10 | Settings | `/settings` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Pending | Pending | Pending |
