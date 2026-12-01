@@ -206,5 +206,33 @@ async def test_unconfigured_admin_key_fails_closed(
                 "/api/v1/agents",
                 headers={"X-Admin-Key": "anything"},
             )
-            assert resp.status_code == 503
-            assert resp.json()["error"]["code"] == "ADMIN_NOT_CONFIGURED"
+            assert resp.status_code == 403
+            assert resp.json()["error"]["code"] == "ADMIN_KEY_HEADER_DISABLED"
+            unconfigured = await unconfigured_client.get("/api/v1/agents")
+            assert unconfigured.status_code == 503
+            assert unconfigured.json()["error"]["code"] == "ADMIN_NOT_CONFIGURED"
+
+
+def test_production_disables_shared_admin_key_paths_and_needs_no_bootstrap_secret() -> None:
+    production_settings = Settings(
+        env="production",
+        database_url="postgresql+asyncpg://app:StrongPass123!@db.internal:5432/chaperone",
+        admin_api_key=None,
+    )
+    assert production_settings.allow_admin_api_key_header is False
+    assert production_settings.allow_bootstrap_key_login is False
+    assert production_settings.get_admin_api_key() is None
+
+    with pytest.raises(ValueError, match="Shared administrator-key authentication is prohibited"):
+        Settings(
+            env="production",
+            database_url="postgresql+asyncpg://app:StrongPass123!@db.internal:5432/chaperone",
+            allow_admin_api_key_header=True,
+        )
+
+    with pytest.raises(ValueError, match="Shared administrator-key authentication is prohibited"):
+        Settings(
+            env="staging",
+            database_url="postgresql+asyncpg://app:StrongPass123!@db.internal:5432/chaperone",
+            allow_bootstrap_key_login=True,
+        )
