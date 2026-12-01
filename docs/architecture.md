@@ -1,49 +1,57 @@
 # Architecture Overview
 
-AXLY Chaperone acts as an inline security and governance proxy between AI agents (or MCP servers) and controlled execution adapters.
+AXLY Chaperone acts as an inline security and governance proxy between AI agents (or MCP clients) and controlled execution adapters.
 
 ## Request & Enforcement Flow
 
-1. **Ingress (`REST Gateway` or `ChaperoneMCPServer`):**
-   - **REST API:** Agent sends `POST /api/v1/tools/execute` or `/evaluate` with `X-Agent-Key` and correlation ID.
-   - **MCP (`mcp` Python SDK):** LLM discovers sanitized tool schemas (`tools/list`) with **zero** credential fields. `ChaperoneMCPServer` binds the agent API key out-of-band (constructor `bound_agent_key` / `credential_provider` / `CHAPERONE_MCP_AGENT_KEY`), rejects smuggled credential keys (`agent_api_key`, `api_key`, `x_agent_key`, `admin_api_key`), and forwards into the gateway pipeline.
+1. **Ingress (REST Gateway or ChaperoneMCPServer):**
+   - **REST API:** An agent sends `POST /api/v1/gateway/execute` or `POST /api/v1/gateway/evaluate` with its `X-Agent-Key` and a request payload.
+   - **MCP (mcp Python SDK):** The model discovers sanitized tool schemas through `tools/list`. Those schemas contain **no agent credentials**. `ChaperoneMCPServer` binds the key out of band (constructor `bound_agent_key`, `credential_provider`, or `CHAPERONE_MCP_AGENT_KEY`) and rejects credential-like fields smuggled into tool arguments.
 2. **Authentication & Session Security:**
-   - **Agent requests:** `AgentAuth` verifies `X-Agent-Key` via PBKDF2-HMAC-SHA256 (`200,000` default iterations + optional pepper) + constant-time digest compare + active `AgentStatus.ACTIVE` enforcement.
-   - **Administrator requests:** Browser console and CLI/API users authenticate via `POST /api/v1/auth/login` (`AdminUser` username/password or opt-in bootstrap key) receiving a server-persisted `AdminSession` cookie (`chaperone_session`, `HttpOnly`, `SameSite=lax|strict`, `Secure` configurable/enforced in production) and paired CSRF token (`chaperone_csrf` + `X-CSRF-Token` double-submit validation on unsafe methods). Client-supplied `X-Admin-Actor` headers are never trusted.
-   - **RBAC:** `super_admin` controls agent/tool/policy lifecycle and user administration; `approver` and `super_admin` review approvals; `viewer` holds read-only inspection access.
+   - **Agent requests:** `AgentAuth` verifies `X-Agent-Key` using PBKDF2-HMAC-SHA256 (200,000 iterations by default, plus optional pepper), constant-time digest comparison, and active-agent enforcement.
+   - **Administrator requests:** The console and admin API authenticate through named `AdminUser` accounts and server-persisted `AdminSession` cookies (`chaperone_session`, HttpOnly) with CSRF validation (`chaperone_csrf` + `X-CSRF-Token`) on unsafe methods. Client-supplied `X-Admin-Actor` headers are never trusted as identity proof.
+   - **RBAC:** `super_admin` manages agents, tools, policies, and administrator users; `approver` and `super_admin` review approvals; `viewer` has read-only access.
 3. **Deterministic Policy Evaluation (`PolicyEngine`):**
-   - Disabled agents or disabled/unregistered tools fail closed before policy rule matching.
-   - Active rules matching `(agent, tool, action)` evaluate against resource patterns in canonical order: `EXPLICIT_DENY > REQUIRE_APPROVAL > ALLOW > DEFAULT_DENY`.
-   - Policy decisions never delegate to an LLM.
+   - Disabled agents and disabled or unregistered tools fail closed.
+   - Active rules match the agent, tool, action, and normalized resource. Precedence is `EXPLICIT_DENY > REQUIRE_APPROVAL > ALLOW > DEFAULT_DENY`.
+   - Policy decisions do not delegate authorization to an LLM.
 4. **Human Approval Workflow (`ApprovalService`):**
-   - `REQUIRE_APPROVAL` persists sanitized normalized request parameters and a canonical `payload_hash` (SHA-256) with configurable TTL (`CHAPERONE_APPROVAL_TTL_SECONDS`, default `900s`).
-   - Reviewer identity is derived strictly from the server-verified `AdminPrincipal`.
-   - Execution verifies TTL expiry, re-evaluates payload hash against tampering, and atomically claims `status = 'approved' -> 'executing'` in SQL so concurrent replay races yield at most one execution (`409 Conflict` for duplicates).
+   - `REQUIRE_APPROVAL` persists normalized request parameters and a canonical SHA-256 `payload_hash` with configurable TTL (900 seconds by default).
+   - Reviewer identity is derived from the server-verified `AdminPrincipal`.
+   - Approval execution re-checks expiry and payload integrity, then atomically claims the request so concurrent replay attempts cannot execute the same approval more than once.
 5. **Controlled Execution Adapters (`ExecutionDispatcher`):**
-   - `file_tool` enforces sandbox confinement via POSIX `dir_fd` + `O_NOFOLLOW` / atomic temp-file swap and Windows `FILE_FLAG_OPEN_REPARSE_POINT` handle attribute + `GetFinalPathNameByHandleW` verification.
-   - `database_tool` restricts actions to an allowlisted parameterized SQLAlchemy repository slice (`read_records`, `update_record`).
-   - `email_tool` enforces schema validation, draft creation, and gateway approval on external sends.
+   - `file_tool` confines paths to the sandbox. POSIX uses `dir_fd` and `O_NOFOLLOW`; Windows uses handle-based checks and rejects reparse points.
+   - `database_tool` exposes structured `read`, `create`, and `update` operations on approved demo tables. Arbitrary SQL is not exposed.
+   - `email_tool` supports `create_draft`, `send`, and `read` against a **local mock adapter**. A send action is policy- and approval-controlled but does not deliver real email through an external provider.
 6. **Post-Execution Outcome Verification (`VerificationEngine`):**
-   - Independently inspects controlled system state alongside sanitized `execution_output`:
-     - `file_tool.write`: verifies file presence, non-reparse handle safety, byte length, and SHA-256 checksum.
-     - `file_tool.read`: verifies reported byte size and SHA-256 hash against the actual sandbox file without storing plaintext file content in audit tables.
-     - `file_tool.list`: verifies sorted entry names, types, byte sizes, and manifest digest against live sandbox directory listing.
-     - `database_tool` & `email_tool`: confirms persisted database record updates and outbox/draft records.
+   - Independently inspects controlled system state alongside sanitized execution output:
+     - `file_tool.write`: verifies file presence, handle safety, byte length, and SHA-256 checksum.
+     - `file_tool.read`: verifies reported byte size and SHA-256 digest without storing plaintext file content in audit rows.
+     - `file_tool.list`: verifies sorted entry names, types, byte sizes, and manifest digest against the live sandbox directory.
+     - `database_tool` and `email_tool`: verify persisted demo database state and mock email records.
 7. **Hash-Chained Audit Log (`AuditService`):**
-   - Sequential `chain_seq` allocated under `AuditChainState` concurrency locking (`pg_advisory_xact_lock` on PostgreSQL; per-engine async lock on SQLite).
-   - Canonical recursive SHA-256 hash spans `chain_seq`, `previous_hash`, `timestamp`, `actor_type`, `actor_id`, `correlation_id`, `action`, `tool_name`, `decision`, `execution_status`, `policy_metadata`, and `execution_metadata`.
-   - Full-chain verification (`GET /api/v1/audit-events/integrity`) checks contiguous `chain_seq`, hash continuity, metadata consistency, unchained row detection, and non-decreasing timestamps.
+   - Sequential `chain_seq` values are allocated under `AuditChainState` concurrency locking (`pg_advisory_xact_lock` on PostgreSQL; per-engine async locking on SQLite).
+   - Canonical recursive SHA-256 hashing covers the event identity, actor, correlation, action, decision, execution status, policy metadata, and execution metadata.
+   - `GET /api/v1/audit-events/integrity` checks sequence continuity, hash links, metadata consistency, unchained rows, and non-decreasing timestamps.
 
 ## Database & Migration Architecture
 
-Alembic revisions (`backend/alembic/versions/`):
-- `0001_initial_schema.py`: `agents`, `tools`, `policies`, `approvals`, `audit_events`, `verification_results`
-- `0002_phase2_approval_constraints.py`: single-execution / payload constraints
-- `0003_security_hardening_indexes.py`: operational query indexes
-- `0004_security_remediation.py`: `admin_users`, `admin_sessions`, `audit_chain_state`, plus `chain_seq` and `previous_hash` columns/indexes on `audit_events`
+Alembic revisions are stored under `backend/alembic/versions/`:
+
+- `0001_initial_schema.py`: core agents, tools, policies, approvals, audit events, and verification tables.
+- `0002_phase2_governance_execution.py`: approval and execution constraints.
+- `0003_phase4_hardening_indexes.py`: operational indexes.
+- `0004_security_remediation.py`: administrator users/sessions and audit-chain state.
+- `0005_audit_append_only.py`: PostgreSQL append-only protections for audit events.
 
 ## Frontend Architecture
 
-- React 18 + JavaScript + Vite + Tailwind CSS + TanStack Query + React Router + Recharts + Zod.
-- `AuthContext` probes `GET /api/v1/auth/session` with `withCredentials: true` on startup and attaches `X-CSRF-Token` (kept strictly in JS memory / CSRF cookie) to state-changing requests.
-- Zero credentials, session tokens, or API keys are persisted in browser `localStorage` or `sessionStorage`.
+- React 18, Vite, Tailwind CSS, TanStack Query, React Router, Recharts, and Zod.
+- `AuthContext` checks `GET /api/v1/auth/session` and sends `X-CSRF-Token` on unsafe requests.
+- Session credentials are carried in server-managed cookies; API keys and session tokens are not persisted in browser `localStorage` or `sessionStorage`.
+
+## Related Guides
+
+- [REST and MCP API Examples](api-examples.md)
+- [Security Model & Threat Boundaries](security-model.md)
+- [Deployment & Hardening](deployment.md)
