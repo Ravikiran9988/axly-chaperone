@@ -234,13 +234,13 @@ def create_route_handler(
                 "id": "11111111-1111-1111-1111-111111111199",
                 "name": body["name"],
                 "description": body.get("description"),
-                "key_prefix": "axly_ag_verify01...",
+                "key_prefix": "mock-agent-prefix-ui...",
                 "status": "active",
                 "created_at": "2026-12-01T12:00:00Z",
                 "updated_at": "2026-12-01T12:00:00Z",
             }
             state["agents"].insert(0, created)
-            await fulfill_json(route, 201, {**created, "api_key": "axly_ag_verify01_testonly_secret_value"})
+            await fulfill_json(route, 201, {**created, "api_key": "synthetic-agent-key-for-ui-fixture-only"})
             return
 
         if path.startswith("/api/v1/agents/") and path.endswith("/status") and method == "PATCH":
