@@ -182,7 +182,7 @@ export function Overview() {
           {/* Posture & Capacity Row (Deliberately differentiated hierarchy) */}
           <section
             aria-label="Approval posture, inventory capacity, and readiness"
-            className="grid gap-4 lg:grid-cols-12"
+            className="grid gap-4 md:grid-cols-2 lg:grid-cols-12"
           >
             {/* Priority Action Posture: Pending Approvals */}
             <Link
@@ -287,7 +287,7 @@ export function Overview() {
             </Card>
 
             {/* System Health Status */}
-            <Card className="min-w-0 lg:col-span-4">
+            <Card className="min-w-0 md:col-span-2 lg:col-span-4">
               <CardHeader className="py-3">
                 <div className="min-w-0">
                   <CardTitle>System Health Status</CardTitle>
@@ -318,7 +318,7 @@ export function Overview() {
             aria-label="Key governance metrics"
             className="overflow-hidden rounded-panel border border-hairline bg-surface"
           >
-            <div className="grid grid-cols-1 divide-y divide-[var(--border-subtle)] sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-y-0">
+            <div className="grid grid-cols-1 divide-y divide-[var(--border-subtle)] md:grid-cols-5 md:divide-x md:divide-y-0">
               <TelemetryCell
                 label="Requests Evaluated"
                 value={metrics.requestsEvaluated}

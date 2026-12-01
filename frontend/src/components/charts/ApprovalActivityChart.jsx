@@ -88,7 +88,7 @@ export function ApprovalActivityChart({ data = [], isLoading = false, error = nu
             name="Requests"
             radius={[0, 4, 4, 0]}
             maxBarSize={24}
-            isAnimationActive={chartTheme.animate}
+            isAnimationActive={false}
           >
             {data.map((entry) => (
               <Cell

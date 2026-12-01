@@ -140,7 +140,7 @@ export function Topbar({
           >
             <Bell className="h-4 w-4" aria-hidden="true" />
             {pendingCount > 0 && (
-              <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[1rem] items-center justify-center rounded-control border px-1 text-xs font-bold tabular-nums leading-none status-badge-warning bg-surface">
+              <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[1rem] items-center justify-center rounded-control px-1 text-xs font-bold tabular-nums leading-none [background-color:var(--status-warn-fg)] text-canvas ring-2 ring-[rgb(var(--bg-surface))]">
                 {pendingCount > 99 ? '99+' : pendingCount}
               </span>
             )}

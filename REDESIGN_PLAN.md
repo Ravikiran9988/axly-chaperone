@@ -110,7 +110,7 @@
 | # | Screen | Route | Auth | Before Screenshots | Verification Mode | Redesign Status | Critique / Polish | Phase 5 Verified |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Login | `/login` | Public | Done (dark & light @ 1280, 768, 360) | Live preview | Pending | Pending | Pending |
-| 2 | Overview *(Pilot)* | `/` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | In Progress | Pending | Pending |
+| 2 | Overview *(Pilot)* | `/` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
 | 3 | Agents | `/agents` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Pending | Pending | Pending |
 | 4 | Agent Details | `/agents/:agentId` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Pending | Pending | Pending |
 | 5 | Tools | `/tools` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Pending | Pending | Pending |

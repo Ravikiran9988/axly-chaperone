@@ -78,7 +78,7 @@ export function SecurityTrendsChart({
             fillOpacity={0.14}
             strokeWidth={2}
             dot={{ r: 2.5 }}
-            isAnimationActive={chartTheme.animate}
+            isAnimationActive={false}
           />
           <Area
             type="linear"
@@ -89,7 +89,7 @@ export function SecurityTrendsChart({
             fillOpacity={0.14}
             strokeWidth={2}
             dot={{ r: 2.5 }}
-            isAnimationActive={chartTheme.animate}
+            isAnimationActive={false}
           />
           <Area
             type="linear"
@@ -100,7 +100,7 @@ export function SecurityTrendsChart({
             fillOpacity={0.16}
             strokeWidth={2}
             dot={{ r: 2.5 }}
-            isAnimationActive={chartTheme.animate}
+            isAnimationActive={false}
           />
         </AreaChart>
       </ResponsiveContainer>

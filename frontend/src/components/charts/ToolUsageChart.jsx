@@ -76,14 +76,14 @@ export function ToolUsageChart({ data = [], isLoading = false, error = null, onR
             name="Allow"
             stackId="a"
             fill={chartTheme.allow}
-            isAnimationActive={chartTheme.animate}
+            isAnimationActive={false}
           />
           <Bar
             dataKey="require_approval"
             name="Approval"
             stackId="a"
             fill={chartTheme.warn}
-            isAnimationActive={chartTheme.animate}
+            isAnimationActive={false}
           />
           <Bar
             dataKey="deny"
@@ -91,7 +91,7 @@ export function ToolUsageChart({ data = [], isLoading = false, error = null, onR
             stackId="a"
             fill={chartTheme.danger}
             radius={[0, 4, 4, 0]}
-            isAnimationActive={chartTheme.animate}
+            isAnimationActive={false}
           />
         </BarChart>
       </ResponsiveContainer>

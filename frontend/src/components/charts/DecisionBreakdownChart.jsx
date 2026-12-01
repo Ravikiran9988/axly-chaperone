@@ -13,6 +13,22 @@ import { ChartCard } from './ChartCard';
 import { useChartTheme } from '../../hooks/useChartTheme';
 import { formatNumber } from '../../utils/formatters';
 
+function DecisionXAxisTick({ x, y, payload, fill }) {
+  const raw = String(payload?.value || '');
+  const lines = raw === 'REQUIRE_APPROVAL' ? ['REQUIRE', 'APPROVAL'] : [raw];
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <text x={0} y={0} textAnchor="middle" fill={fill} fontSize={12}>
+        {lines.map((line, index) => (
+          <tspan key={line} x={0} dy={index === 0 ? 14 : 14}>
+            {line}
+          </tspan>
+        ))}
+      </text>
+    </g>
+  );
+}
+
 export function DecisionBreakdownChart({ data = [], isLoading = false, error = null, onRetry }) {
   const chartTheme = useChartTheme();
   const total = data.reduce((acc, d) => acc + (d.count || 0), 0);
@@ -51,11 +67,13 @@ export function DecisionBreakdownChart({ data = [], isLoading = false, error = n
       }
     >
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
+        <BarChart data={data} margin={{ top: 10, right: 16, left: -12, bottom: 12 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.grid} vertical={false} />
           <XAxis
             dataKey="name"
-            tick={{ fontSize: 12, fill: chartTheme.axis }}
+            interval={0}
+            height={42}
+            tick={<DecisionXAxisTick fill={chartTheme.axis} />}
             axisLine={false}
             tickLine={false}
           />
@@ -80,7 +98,7 @@ export function DecisionBreakdownChart({ data = [], isLoading = false, error = n
             name="Decisions"
             radius={[4, 4, 0, 0]}
             maxBarSize={52}
-            isAnimationActive={chartTheme.animate}
+            isAnimationActive={false}
           >
             {data.map((entry) => (
               <Cell key={entry.key} fill={colorByKey[entry.key] || chartTheme.info} />
