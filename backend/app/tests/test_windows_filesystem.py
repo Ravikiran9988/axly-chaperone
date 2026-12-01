@@ -3,20 +3,23 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
-import pytest
-
 from app.adapters import file_adapter
+import pytest
 
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows handle APIs are required")
 
 
 def _create_junction(link: Path, target: Path) -> None:
-    result = subprocess.run(  # noqa: S603, S607 - fixed command; paths come from pytest tmp_path.
-        ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+    command_interpreter = shutil.which("cmd.exe")
+    if command_interpreter is None:
+        pytest.skip("Windows command interpreter is unavailable")
+    result = subprocess.run(  # noqa: S603 - fixed test command; paths come from pytest tmp_path.
+        [command_interpreter, "/d", "/c", "mklink", "/J", str(link), str(target)],
         capture_output=True,
         text=True,
         check=False,
