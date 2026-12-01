@@ -111,8 +111,8 @@
 |---|---|---|---|---|---|---|---|---|
 | 1 | Login | `/login` | Public | Done (dark & light @ 1280, 768, 360) | Live preview | Done | Done | Pending |
 | 2 | Overview *(Pilot)* | `/` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
-| 3 | Agents | `/agents` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Pending | Pending | Pending |
-| 4 | Agent Details | `/agents/:agentId` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Pending | Pending | Pending |
+| 3 | Agents | `/agents` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
+| 4 | Agent Details | `/agents/:agentId` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
 | 5 | Tools | `/tools` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
 | 6 | Policies | `/policies` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |
 | 7 | Approvals | `/approvals` | Protected | Done (dark & light @ 1280, 768, 360) | Mocked API (`redesign-verify/`) | Done | Done | Pending |

@@ -74,7 +74,7 @@ export function AgentFormModal({ open, onClose, onCreated }) {
           {...register('description')}
         />
         {registerMutation.isError && (
-          <p className="rounded border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300" role="alert">
+          <p className="rounded-control border status-badge-danger px-3 py-2 text-xs font-medium" role="alert">
             {registerMutation.error?.message}
           </p>
         )}

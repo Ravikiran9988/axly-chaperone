@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Bot, Eye, Plus, Power, Search } from 'lucide-react';
+import { Bot, Eye, Plus, Power, Search, X } from 'lucide-react';
 import { useAgentsQuery, useUpdateAgentStatusMutation } from '../hooks/useAgents';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatDateTime, shortenId } from '../utils/formatters';
+import { formatDateTime, formatShortTime, shortenId } from '../utils/formatters';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/StatusBadge';
@@ -16,6 +17,7 @@ import { ApiKeyRevealModal } from '../components/forms/ApiKeyRevealModal';
 
 export function Agents() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { canManageConfig, user } = useAuth();
   const toast = useToast();
 
   const initialStatus = searchParams.get('status') || '';
@@ -73,20 +75,28 @@ export function Agents() {
     }
   };
 
+  const hasFilters = Boolean(searchTerm || statusFilter);
+  const clearFilters = () => {
+    setSearchTerm('');
+    handleStatusChange('');
+  };
+
   const columns = [
     {
       key: 'name',
       header: 'Agent',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (agent) => (
-        <div className="min-w-[180px]">
+        <div className="max-w-[230px] space-y-0.5">
           <Link
             to={`/agents/${agent.id}`}
-            className="font-medium text-slate-900 hover:text-sky-600 dark:text-slate-100 dark:hover:text-sky-400"
+            className="block truncate font-semibold text-ink hover:text-accent-text hover:underline"
           >
             {agent.name}
           </Link>
           {agent.description && (
-            <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="truncate text-xs text-ink-secondary" title={agent.description}>
               {agent.description}
             </p>
           )}
@@ -94,59 +104,62 @@ export function Agents() {
       ),
     },
     {
-      key: 'id',
-      header: 'Agent ID',
+      key: 'identity',
+      header: 'ID · Key Prefix',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (agent) => (
-        <div className="flex items-center gap-1.5 font-mono text-[11px] text-slate-600 dark:text-slate-400">
-          <span title={agent.id}>{shortenId(agent.id)}</span>
-          <CopyButton value={agent.id} label="Agent ID" iconOnly />
+        <div className="space-y-1">
+          <div className="flex items-center gap-1.5 font-mono text-xs text-ink-secondary">
+            <span title={agent.id}>{shortenId(agent.id)}</span>
+            <CopyButton value={agent.id} label="Agent ID" iconOnly />
+          </div>
+          <code className="inline-block rounded-control border border-hairline bg-inset px-1.5 py-0.5 font-mono text-xs text-ink">
+            {agent.key_prefix}
+          </code>
         </div>
-      ),
-    },
-    {
-      key: 'key_prefix',
-      header: 'Key Prefix',
-      render: (agent) => (
-        <code className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-700 dark:bg-obsidian-800 dark:text-slate-300">
-          {agent.key_prefix}
-        </code>
       ),
     },
     {
       key: 'status',
       header: 'Status',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (agent) => <StatusBadge value={agent.status} />,
     },
     {
       key: 'created_at',
       header: 'Created',
+      headerClassName: 'px-3',
+      cellClassName: 'px-3',
       render: (agent) => (
-        <span className="whitespace-nowrap tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
-          {formatDateTime(agent.created_at)}
+        <span
+          className="whitespace-nowrap tabular-nums text-xs text-ink-secondary"
+          title={formatDateTime(agent.created_at)}
+        >
+          {formatShortTime(agent.created_at)}
         </span>
       ),
     },
     {
       key: 'actions',
       header: 'Actions',
-      headerClassName: 'text-right',
-      cellClassName: 'text-right',
+      headerClassName: 'px-3 text-right',
+      cellClassName: 'px-3 text-right',
       render: (agent) => (
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-end gap-1.5">
           <Link to={`/agents/${agent.id}`}>
             <Button variant="ghost" size="xs">
-              <Eye className="h-3.5 w-3.5" />
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
               Details
             </Button>
           </Link>
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={() => setToggleTarget(agent)}
-          >
-            <Power className="h-3.5 w-3.5" />
-            {agent.status === 'active' ? 'Disable' : 'Enable'}
-          </Button>
+          {canManageConfig && (
+            <Button variant="outline" size="xs" onClick={() => setToggleTarget(agent)}>
+              <Power className="h-3.5 w-3.5" aria-hidden="true" />
+              {agent.status === 'active' ? 'Disable' : 'Enable'}
+            </Button>
+          )}
         </div>
       ),
     },
@@ -155,43 +168,60 @@ export function Agents() {
   return (
     <div className="space-y-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-sm text-ink-secondary">
           Manage AI agent identities and credential prefixes. Raw API keys are hashed server-side and shown only once upon registration.
         </p>
-        <Button onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
-          Register Agent
-        </Button>
+        {canManageConfig && (
+          <Button className="shrink-0" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Register Agent
+          </Button>
+        )}
       </div>
 
-      <Card>
-        <div className="flex flex-col gap-3 border-b border-slate-200 p-4 dark:border-slate-800/80 sm:flex-row sm:items-center sm:justify-between">
+      {!canManageConfig && (
+        <div className="rounded-panel border border-hairline bg-inset px-4 py-2.5 text-xs text-ink-secondary">
+          Read-only view for role <code className="font-mono text-ink">{user?.role}</code>. Agent registration and status changes require <code className="font-mono text-ink">super_admin</code>.
+        </div>
+      )}
+
+      <Card className="min-w-0">
+        <div className="flex flex-col gap-3 border-b border-hairline bg-rail/40 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative w-full sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+            <Search
+              className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-ink-muted"
+              aria-hidden="true"
+            />
             <input
               type="search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search name, ID, or key prefix..."
               aria-label="Search agents"
-              className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
+              className="h-8 w-full rounded-control border border-strong bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
             />
           </div>
 
-          <div className="flex items-center gap-2">
-            <label htmlFor="agent-status-filter" className="text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="agent-status-filter" className="text-xs font-medium text-ink-secondary">
               Status:
             </label>
             <select
               id="agent-status-filter"
               value={statusFilter}
               onChange={(e) => handleStatusChange(e.target.value)}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700/80 dark:bg-obsidian-950 dark:text-slate-100"
+              className="h-8 rounded-control border border-strong bg-surface px-2.5 text-xs text-ink focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
             >
               <option value="">All Statuses</option>
               <option value="active">Active</option>
               <option value="disabled">Disabled</option>
             </select>
+            {hasFilters && (
+              <Button variant="ghost" size="xs" onClick={clearFilters}>
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                Clear
+              </Button>
+            )}
           </div>
         </div>
 
@@ -209,9 +239,9 @@ export function Agents() {
               : 'Register your first AI agent to issue a scoped gateway API key.'
           }
           emptyAction={
-            !searchTerm && !statusFilter ? (
+            !searchTerm && !statusFilter && canManageConfig ? (
               <Button size="sm" onClick={() => setCreateOpen(true)}>
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 Register Agent
               </Button>
             ) : null
