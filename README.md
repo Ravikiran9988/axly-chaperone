@@ -36,13 +36,11 @@ React Governance Console (Vite + Tailwind + TanStack Query + Recharts)
 
 ### Honest Scope & Known Limitations
 
-- **Audit Chain Trust Boundary:** PostgreSQL triggers block ordinary application-role mutations to `audit_events`, and hash chaining detects row/metadata edits or chain gaps. This does **not** protect against a database superuser or table owner who can alter triggers or rewrite both `audit_events` and `audit_chain_state`. Production deployments should use a non-owner runtime role and export chain heads/event hashes to an external WORM store or SIEM (`docs/security-model.md`).
-- **Prompt Injection Defense:** Chaperone enforces **capability-level authorization**, so injected prompts cannot invoke blocked tools or out-of-scope resources. Subtle semantic misuse of *already authorized* capabilities requires human approval rules (`REQUIRE_APPROVAL`).
-- **In-Memory Rate Limiter:** Default sliding-window rate limiting runs per FastAPI worker process; multi-worker deployments must enforce limits at Nginx/WAF or swap in a shared Redis store.
-- **Windows Validation:** A dedicated `windows-latest` CI job exercises handle-relative read/write/list behavior and deterministic parent-directory replacement cases. This is evidence for the tested cases, not a substitute for a Windows penetration test.
-- **In-Memory Rate Limiter:** The built-in sliding-window limiter is per worker; use Nginx/WAF or a shared Redis limiter for multi-worker deployments.
-- **Prompt Injection Scope:** Chaperone enforces capability-level authorization. It does not claim universal semantic prompt-injection immunity when an agent already has broad permissions.
-- **Benchmark Scope:** Benchmark results are specific to the published 68-scenario suite and environment; they are not a universal security guarantee.
+- **Audit Chain Trust Boundary:** PostgreSQL triggers block ordinary application-role mutations to `audit_events`, and hash chaining detects row/metadata edits or chain gaps. This does **not** protect against a database superuser or table owner who can alter triggers or rewrite both `audit_events` and `audit_chain_state`. Production deployments should use a non-owner runtime role and export chain heads/event hashes to external immutable storage or a SIEM (`docs/security-model.md`).
+- **Prompt-Injection Scope:** Chaperone enforces deterministic, capability-level authorization. It can block tools and resources denied by policy, but it does not claim universal semantic prompt-injection immunity when an agent already has broad permissions. Use least-privilege policies and `REQUIRE_APPROVAL` for sensitive capabilities.
+- **Rate Limiting:** The built-in sliding-window limiter is in-memory and per worker. Multi-worker deployments need an ingress/WAF limit or a shared Redis-backed limiter.
+- **Windows Validation:** A dedicated `windows-latest` CI job exercises handle-relative read/write/list behavior and deterministic parent-directory replacement cases. This validates the covered scenarios; it is not a substitute for an independent Windows penetration test.
+- **Benchmark Scope:** Benchmark figures apply only to the published scenario suite and documented environment. They are not a universal security guarantee.
 
 ---
 
@@ -129,9 +127,29 @@ python -m app.benchmark.runner
 
 ---
 
-## Latest PostgreSQL CI Benchmark
+## Current CI Validation
 
-Verified on **December 1, 2026** at commit `755bad4` in GitHub Actions, using PostgreSQL 16, Python 3.12.16, PBKDF2 200,000 iterations, and the rate limiter enabled at 120 requests per 60 seconds. The CI benchmark passed all 68 scenarios:
+Latest main-branch run: **December 1, 2026**, commit `fa2c770`.
+
+| Check | Result |
+|---|---|
+| Backend Ruff formatting/lint (including Bandit rules) | **Passed** |
+| PostgreSQL Alembic upgrade/downgrade checks | **Passed** |
+| Full backend Pytest suite | **61 passed, 4 skipped, 1 failed** |
+| Windows handle-relative filesystem tests | **Passed (4 tests)** |
+| Frontend tests | **Passed** |
+| Frontend production build | **Passed** |
+| Production npm dependency audit | **Passed** |
+| Gitleaks and tracked-secret checks | **Passed** |
+| PostgreSQL benchmark in this run | **Not run** — the backend test job stopped after the failing test |
+
+The remaining backend failure is `test_phase1_chained_audit_integrity_concurrent_deletion_and_reordering`, which currently raises SQLAlchemy `MissingGreenlet` while the test accesses an ORM attribute after a rollback. This is a test failure, not a passing security result. The benchmark step is skipped until the full backend test suite passes.
+
+[View the latest main-branch CI run](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46688378135).
+
+## Last Successful PostgreSQL Benchmark (Baseline)
+
+The latest successful PostgreSQL benchmark currently available is from **December 1, 2026**, commit `755bad4`, run [46680653762](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46680653762). It used PostgreSQL 16, Python 3.12.16, PBKDF2 200,000 iterations, and the rate limiter enabled at 120 requests per 60 seconds.
 
 | Metric | Measured Result |
 |---|---:|
@@ -145,9 +163,7 @@ Verified on **December 1, 2026** at commit `755bad4` in GitHub Actions, using Po
 | Policy Engine Latency | `p50 = 0.036 ms`, `p95 = 0.056 ms`, `max = 0.075 ms` |
 | Controlled Tool Execution | `p50 = 2.065 ms`, `p95 = 3.743 ms`, `max = 3.891 ms` |
 
-The CI workflow uploads timestamped JSON/Markdown PostgreSQL benchmark reports as a GitHub Actions artifact. [View the verified CI run](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46680653762).
-
-The tracked `benchmarks/results/latest_benchmark.md` is an earlier November 27 SQLite snapshot and is retained as historical local evidence; do not confuse it with the December 1 PostgreSQL CI measurement. Benchmark percentages apply only to the evaluated scenario set and are not universal attack-prevention guarantees.
+These are historical baseline results from that commit, not measurements of the current `main` revision. The tracked `benchmarks/results/latest_benchmark.md` is an earlier November 27 SQLite snapshot. The CI workflow is configured to upload timestamped PostgreSQL JSON/Markdown reports when the benchmark step completes successfully.
 
 ---
 
