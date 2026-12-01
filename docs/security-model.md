@@ -29,3 +29,10 @@ AXLY Chaperone treats AI agents, model prompts, tool arguments, and browser clie
    - Default `RateLimiter` state lives inside each worker process. Multi-worker deployments (`uvicorn --workers > 1` or horizontally scaled pods) must place rate limiting at Nginx/WAF or replace the backend store with Redis.
 4. **TLS Termination Requirement:**
    - Set `CHAPERONE_COOKIE_SECURE=true` (automatic when `CHAPERONE_ENV` is `production` or `staging` unless explicitly overridden for `http://localhost` Docker Compose testing) behind an HTTPS ingress terminating TLS.
+
+
+## PostgreSQL Audit-Event Immutability
+
+The append-only hash chain is backed by PostgreSQL triggers that reject row updates, row deletes, and table truncation on `audit_events`. SQLAlchemy ORM listeners provide an application-layer guard as well. The runtime application role should not own the audit table and should receive only the permissions required to read and append events; keep table ownership and migration privileges separate.
+
+These controls do not defeat a PostgreSQL superuser or a table owner who can alter/drop triggers, change ownership, or rewrite both the event rows and chain state. Production deployments should export chain heads or event hashes to an external append-only WORM store or SIEM. Hash-chain verification is tamper evidence within the configured database trust boundary, not an independent certification.
