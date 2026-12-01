@@ -12,6 +12,7 @@ from uuid import UUID
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import delete, select, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.adapters.base import AdapterSecurityError
@@ -342,6 +343,27 @@ async def test_phase1_chained_audit_integrity_concurrent_deletion_and_reordering
             .all()
         )
         assert [e.chain_seq for e in events] == list(range(1, 11))
+
+        # PostgreSQL's append-only trigger intentionally blocks direct SQL tampering.
+        # SQLite keeps the historical hash-chain tampering/deletion coverage below.
+        if s.get_bind().dialect.name == "postgresql":
+            target_ev = events[3]
+            with pytest.raises(DBAPIError):
+                await s.execute(
+                    update(AuditEvent)
+                    .where(AuditEvent.id == target_ev.id)
+                    .values(policy_metadata={"rule_index": 999, "tampered": True})
+                )
+            await s.rollback()
+
+            with pytest.raises(DBAPIError):
+                await s.execute(delete(AuditEvent).where(AuditEvent.id == target_ev.id))
+            await s.rollback()
+
+            intact_after_attempts = await svc.verify_integrity(s)
+            assert intact_after_attempts["intact"] is True
+            assert intact_after_attempts["chain_verified"] == 10
+            return
 
         # 2. Modifying policy_metadata in DB is caught!
         target_ev = events[3]
