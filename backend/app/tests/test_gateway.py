@@ -229,6 +229,8 @@ async def test_health_readiness_security_headers_and_rate_limit(
         database_url=f"sqlite+aiosqlite:///{(tmp_path / 'unused.db').as_posix()}",
         admin_api_key="axly_adm_test_admin_key_0123456789abcdef_secure",
         api_key_hash_iterations=10_000,
+        allow_admin_api_key_header=True,
+        allow_bootstrap_key_login=True,
         rate_limit_enabled=True,
         rate_limit_requests=2,
         rate_limit_window_seconds=60,

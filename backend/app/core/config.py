@@ -58,8 +58,9 @@ class Settings(BaseSettings):
     csrf_cookie_name: str = "chaperone_csrf"
     cookie_secure: bool | None = None
     cookie_samesite: Literal["lax", "strict", "none"] = "lax"
-    allow_admin_api_key_header: bool = True
-    allow_bootstrap_key_login: bool = True
+    # Shared-key administrator access is opt-in for development/test only.
+    allow_admin_api_key_header: bool = False
+    allow_bootstrap_key_login: bool = False
 
     # Phase 1 in-memory rate limiting strategy
     rate_limit_enabled: bool = True
@@ -82,13 +83,10 @@ class Settings(BaseSettings):
     def validate_security_posture(self) -> Settings:
         """Fail closed on unsafe configurations in staging/production."""
         if self.env in {"production", "staging"}:
-            if (
-                self.admin_api_key is None
-                or len(self.admin_api_key.get_secret_value().strip()) < 32
-            ):
+            if self.allow_admin_api_key_header or self.allow_bootstrap_key_login:
                 raise ValueError(
-                    "CHAPERONE_ADMIN_API_KEY must be configured with at least 32 characters "
-                    "in staging/production environments."
+                    "Shared administrator-key authentication is prohibited in staging/production; "
+                    "use named administrator accounts and server-managed sessions."
                 )
             if "*" in self.cors_origins:
                 raise ValueError(

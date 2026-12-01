@@ -53,6 +53,9 @@ def test_settings(tmp_path: Path) -> Settings:
         admin_api_key=SecretStr(TEST_ADMIN_KEY),
         api_key_pepper=SecretStr("test_pepper_value_for_hmac"),
         api_key_hash_iterations=10_000,
+        # Test-only legacy-header compatibility; production defaults remain disabled.
+        allow_admin_api_key_header=True,
+        allow_bootstrap_key_login=True,
         rate_limit_enabled=False,
         cors_origins=["http://localhost:3000"],
         sandbox_dir=str(sandbox_dir),

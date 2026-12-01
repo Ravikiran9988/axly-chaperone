@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    DDL,
     JSON,
     CheckConstraint,
     ForeignKey,
@@ -152,3 +153,63 @@ def _prevent_audit_event_update(_mapper: Any, _connection: Any, _target: AuditEv
 def _prevent_audit_event_delete(_mapper: Any, _connection: Any, _target: AuditEvent) -> None:
     """Enforce append-only audit immutability at the ORM persistence layer."""
     raise AuditPersistenceError("Audit events are append-only and cannot be deleted.")
+
+
+# PostgreSQL backstop for test databases created from SQLAlchemy metadata. Production
+# deployments install the same triggers through Alembic migration 0005.
+_APPEND_ONLY_FUNCTION = """
+CREATE OR REPLACE FUNCTION chaperone_reject_audit_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RAISE EXCEPTION 'audit_events is append-only'
+        USING ERRCODE = '55000';
+END;
+$$;
+"""
+
+event.listen(
+    AuditEvent.__table__,
+    "after_create",
+    DDL(_APPEND_ONLY_FUNCTION).execute_if(dialect="postgresql"),
+)
+event.listen(
+    AuditEvent.__table__,
+    "after_create",
+    DDL(
+        "CREATE TRIGGER chaperone_audit_no_update_delete "
+        "BEFORE UPDATE OR DELETE ON audit_events "
+        "FOR EACH ROW EXECUTE FUNCTION chaperone_reject_audit_mutation()"
+    ).execute_if(dialect="postgresql"),
+)
+event.listen(
+    AuditEvent.__table__,
+    "after_create",
+    DDL(
+        "CREATE TRIGGER chaperone_audit_no_truncate "
+        "BEFORE TRUNCATE ON audit_events "
+        "FOR EACH STATEMENT EXECUTE FUNCTION chaperone_reject_audit_mutation()"
+    ).execute_if(dialect="postgresql"),
+)
+event.listen(
+    AuditEvent.__table__,
+    "before_drop",
+    DDL("DROP TRIGGER IF EXISTS chaperone_audit_no_truncate ON audit_events").execute_if(
+        dialect="postgresql"
+    ),
+)
+event.listen(
+    AuditEvent.__table__,
+    "before_drop",
+    DDL("DROP TRIGGER IF EXISTS chaperone_audit_no_update_delete ON audit_events").execute_if(
+        dialect="postgresql"
+    ),
+)
+event.listen(
+    AuditEvent.__table__,
+    "before_drop",
+    DDL("DROP FUNCTION IF EXISTS chaperone_reject_audit_mutation()").execute_if(
+        dialect="postgresql"
+    ),
+)
