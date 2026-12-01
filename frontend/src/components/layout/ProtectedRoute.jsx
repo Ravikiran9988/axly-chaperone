@@ -8,12 +8,12 @@ export function ProtectedRoute({ children }) {
 
   if (isChecking) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 dark:bg-obsidian-950">
-        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-sky-500/30 bg-sky-500/10 text-sky-400">
-          <Shield className="h-5 w-5" />
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-canvas">
+        <div className="flex h-10 w-10 items-center justify-center rounded-panel border border-strong bg-surface text-accent-text">
+          <Shield className="h-5 w-5" aria-hidden="true" />
         </div>
-        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        <div className="flex items-center gap-2 text-xs text-ink-secondary">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
           <span>Verifying Chaperone administrative session...</span>
         </div>
       </div>

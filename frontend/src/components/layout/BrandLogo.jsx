@@ -1,7 +1,7 @@
 export function BrandLogo({ compact = false }) {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-sky-500/30 bg-sky-500/10 text-sky-500 dark:text-sky-400">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-strong bg-inset text-accent-text">
         <svg
           viewBox="0 0 24 24"
           className="h-4.5 w-4.5"
@@ -21,11 +21,11 @@ export function BrandLogo({ compact = false }) {
       {!compact && (
         <div className="min-w-0 leading-tight">
           <div className="flex items-center gap-1.5">
-            <span className="text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+            <span className="text-sm font-semibold tracking-tight text-ink">
               AXLY Chaperone
             </span>
           </div>
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <p className="text-xs font-medium text-ink-secondary">
             Security Gateway
           </p>
         </div>

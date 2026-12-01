@@ -4,17 +4,17 @@ import { cn } from '../../utils/cn';
 
 const VARIANTS = {
   primary:
-    'bg-sky-600 text-white hover:bg-sky-500 active:bg-sky-700 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400 shadow-sm border border-transparent',
+    'bg-accent text-accent-ink hover:bg-accent-hover active:opacity-90 border border-transparent',
   secondary:
-    'bg-slate-100 text-slate-900 hover:bg-slate-200 dark:bg-obsidian-800 dark:text-slate-100 dark:hover:bg-obsidian-700 border border-slate-200 dark:border-slate-700/80',
+    'bg-rail text-ink hover:bg-hovertint border border-strong',
   outline:
-    'bg-transparent text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-obsidian-800 border border-slate-300 dark:border-slate-700',
+    'bg-surface text-ink hover:bg-hovertint border border-strong',
   danger:
-    'bg-rose-600 text-white hover:bg-rose-500 active:bg-rose-700 dark:bg-rose-600 dark:hover:bg-rose-500 border border-transparent',
+    '[background-color:var(--status-danger-solid)] [color:var(--status-danger-solid-ink)] hover:opacity-90 active:opacity-85 border border-transparent',
   success:
-    'bg-emerald-600 text-white hover:bg-emerald-500 active:bg-emerald-700 border border-transparent',
+    '[background-color:var(--status-allow-solid)] [color:var(--status-allow-solid-ink)] hover:opacity-90 active:opacity-85 border border-transparent',
   ghost:
-    'bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-obsidian-800 dark:hover:text-slate-100 border border-transparent',
+    'bg-transparent text-ink-secondary hover:bg-hovertint hover:text-ink border border-transparent',
 };
 
 const SIZES = {
@@ -43,7 +43,7 @@ export const Button = forwardRef(function Button(
       type={type}
       disabled={disabled || isLoading}
       className={cn(
-        'inline-flex items-center justify-center rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-obsidian-950 disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex items-center justify-center rounded-control font-medium transition-colors duration-150 ease-ledger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-50',
         VARIANTS[variant] || VARIANTS.primary,
         SIZES[size] || SIZES.md,
         className

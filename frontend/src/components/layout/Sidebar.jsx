@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useRef } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   Activity,
@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { cn } from '../../utils/cn';
 
 const NAV_ITEMS = [
@@ -27,19 +28,37 @@ const NAV_ITEMS = [
 ];
 
 function SidebarContent({ pendingCount, onNavigate, healthState }) {
+  const statusIconColor =
+    healthState === 'healthy'
+      ? '[color:var(--status-allow-fg)]'
+      : healthState === 'degraded'
+        ? '[color:var(--status-warn-fg)]'
+        : healthState === 'checking'
+          ? 'text-ink-muted'
+          : '[color:var(--status-danger-fg)]';
+
+  const statusText =
+    healthState === 'healthy'
+      ? 'Gateway Operational'
+      : healthState === 'degraded'
+        ? 'Database Degraded'
+        : healthState === 'checking'
+          ? 'Checking Gateway'
+          : 'Gateway Offline';
+
   return (
     <div className="flex h-full flex-col justify-between">
       <div>
-        <div className="flex h-16 items-center justify-between border-b border-slate-200 px-5 dark:border-slate-800/80">
+        <div className="flex h-14 items-center justify-between border-b border-hairline px-5">
           <BrandLogo />
           {onNavigate && (
             <button
               type="button"
               onClick={onNavigate}
               aria-label="Close navigation menu"
-              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-obsidian-800 dark:hover:text-slate-200 lg:hidden"
+              className="flex h-9 w-9 items-center justify-center rounded-control text-ink-secondary transition-colors duration-150 hover:bg-hovertint hover:text-ink lg:hidden"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -55,10 +74,10 @@ function SidebarContent({ pendingCount, onNavigate, healthState }) {
                 onClick={onNavigate}
                 className={({ isActive }) =>
                   cn(
-                    'group flex items-center justify-between rounded-md px-3 py-2 text-xs font-medium transition-colors',
+                    'group flex items-center justify-between rounded-control px-3 py-2 text-[13px] font-medium transition-colors duration-150 ease-ledger',
                     isActive
-                      ? 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-obsidian-850 dark:hover:text-slate-100'
+                      ? '[background-color:var(--accent-tint)] text-accent-text font-semibold'
+                      : 'text-ink-secondary hover:bg-hovertint hover:text-ink'
                   )
                 }
               >
@@ -67,7 +86,7 @@ function SidebarContent({ pendingCount, onNavigate, healthState }) {
                   <span>{item.label}</span>
                 </span>
                 {item.showBadge && pendingCount > 0 && (
-                  <span className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-amber-600 dark:text-amber-300">
+                  <span className="inline-flex min-w-[1.375rem] items-center justify-center rounded-control border status-badge-warning px-1.5 py-0.5 text-xs font-semibold tabular-nums leading-none">
                     {pendingCount}
                   </span>
                 )}
@@ -77,28 +96,12 @@ function SidebarContent({ pendingCount, onNavigate, healthState }) {
         </nav>
       </div>
 
-      <div className="border-t border-slate-200 px-4 py-4 dark:border-slate-800/80">
-        <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-          <Activity
-            className={cn(
-              'h-3.5 w-3.5 shrink-0',
-              healthState === 'healthy'
-                ? 'text-emerald-500'
-                : healthState === 'degraded'
-                  ? 'text-amber-500'
-                  : 'text-rose-500'
-            )}
-            aria-hidden="true"
-          />
-          <span className="truncate">
-            {healthState === 'healthy'
-              ? 'Gateway Operational'
-              : healthState === 'degraded'
-                ? 'Database Degraded'
-                : 'Gateway Offline'}
-          </span>
+      <div className="border-t border-hairline px-4 py-4">
+        <div className="flex items-center gap-2 text-xs font-medium text-ink-secondary">
+          <Activity className={cn('h-3.5 w-3.5 shrink-0', statusIconColor)} aria-hidden="true" />
+          <span className="truncate">{statusText}</span>
         </div>
-        <p className="mt-1.5 text-[11px] font-medium tracking-wide text-slate-400 dark:text-slate-500">
+        <p className="mt-1.5 text-xs font-medium text-ink-secondary">
           Safe autonomy. Human control.
         </p>
       </div>
@@ -107,27 +110,35 @@ function SidebarContent({ pendingCount, onNavigate, healthState }) {
 }
 
 export function Sidebar({ mobileOpen, onCloseMobile, pendingCount = 0, healthState = 'healthy' }) {
-  useEffect(() => {
-    if (!mobileOpen) return undefined;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') onCloseMobile();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [mobileOpen, onCloseMobile]);
+  const mobileDrawerRef = useRef(null);
+
+  useDialogA11y({
+    open: mobileOpen,
+    containerRef: mobileDrawerRef,
+    onClose: onCloseMobile,
+  });
 
   return (
     <>
-      {/* Desktop sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white dark:border-slate-800/80 dark:bg-obsidian-900 lg:block">
+      {/* Desktop persistent ledger rail */}
+      <aside className="hidden w-[248px] shrink-0 border-r border-hairline bg-rail lg:block">
         <SidebarContent pendingCount={pendingCount} healthState={healthState} />
       </aside>
 
-      {/* Mobile slide-over sidebar */}
+      {/* Mobile accessible slide-over navigation */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Mobile navigation">
-          <div className="fixed inset-0 bg-slate-950/75" onClick={onCloseMobile} aria-hidden="true" />
-          <aside className="relative z-10 w-64 max-w-[80vw] border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-obsidian-900">
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile navigation"
+        >
+          <div className="fixed inset-0 bg-black/60" onClick={onCloseMobile} aria-hidden="true" />
+          <aside
+            ref={mobileDrawerRef}
+            tabIndex={-1}
+            className="relative z-10 w-[264px] max-w-[85vw] border-r border-strong bg-rail shadow-floating focus:outline-none"
+          >
             <SidebarContent
               pendingCount={pendingCount}
               onNavigate={onCloseMobile}

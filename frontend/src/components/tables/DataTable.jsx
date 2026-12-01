@@ -3,6 +3,8 @@ import { TableSkeleton } from '../ui/Skeleton';
 import { EmptyState } from '../ui/EmptyState';
 import { ErrorState } from '../ui/ErrorState';
 
+const INTERACTIVE_SELECTOR = 'button, a, input, select, textarea, [role="button"]';
+
 export function DataTable({
   columns,
   rows,
@@ -44,13 +46,13 @@ export function DataTable({
     <div className="w-full overflow-x-auto">
       <table className="w-full border-collapse text-left text-sm">
         <thead>
-          <tr className="border-b border-slate-200 bg-slate-50/80 dark:border-slate-800/80 dark:bg-obsidian-850">
+          <tr className="border-b border-hairline bg-rail">
             {columns.map((col) => (
               <th
                 key={col.key}
                 scope="col"
                 className={cn(
-                  'whitespace-nowrap px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400',
+                  'whitespace-nowrap px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-ink-secondary',
                   col.headerClassName
                 )}
               >
@@ -59,17 +61,40 @@ export function DataTable({
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80">
+        <tbody className="divide-y divide-[var(--border-subtle)]">
           {rows.map((row, idx) => {
             const key = typeof rowKey === 'function' ? rowKey(row, idx) : row[rowKey];
             const extraRowClass = typeof rowClassName === 'function' ? rowClassName(row) : rowClassName;
+
+            const handleRowClick = onRowClick
+              ? (event) => {
+                  if (event.target.closest(INTERACTIVE_SELECTOR)) return;
+                  onRowClick(row);
+                }
+              : undefined;
+
+            const handleRowKeyDown = onRowClick
+              ? (event) => {
+                  if (event.target !== event.currentTarget && event.target.closest(INTERACTIVE_SELECTOR)) {
+                    return;
+                  }
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onRowClick(row);
+                  }
+                }
+              : undefined;
+
             return (
               <tr
                 key={key}
-                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                tabIndex={onRowClick ? 0 : undefined}
+                onClick={handleRowClick}
+                onKeyDown={handleRowKeyDown}
                 className={cn(
-                  'transition-colors hover:bg-slate-50/90 dark:hover:bg-obsidian-850/70',
-                  onRowClick && 'cursor-pointer',
+                  'transition-colors duration-150 ease-ledger hover:bg-hovertint/60',
+                  onRowClick &&
+                    'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-text',
                   extraRowClass
                 )}
               >
@@ -77,7 +102,7 @@ export function DataTable({
                   <td
                     key={col.key}
                     className={cn(
-                      'px-4 py-3 text-xs text-slate-700 dark:text-slate-300',
+                      'px-4 py-3 text-[13px] text-ink-secondary',
                       col.cellClassName
                     )}
                   >

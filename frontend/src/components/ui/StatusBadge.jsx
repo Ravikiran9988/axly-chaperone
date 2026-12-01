@@ -66,7 +66,7 @@ export function StatusBadge({ value, labelOverride, className }) {
 
   return (
     <Badge tone={cfg.tone} className={className}>
-      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span>{labelOverride || cfg.label}</span>
     </Badge>
   );

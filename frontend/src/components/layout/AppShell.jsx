@@ -11,21 +11,36 @@ export function AppShell({ title, breadcrumbs = [], children }) {
   const readinessQuery = useReadinessQuery();
   const pendingSummary = usePendingApprovalsCount(true);
 
+  const isChecking = healthQuery.isLoading || readinessQuery.isLoading;
   const apiConnected = healthQuery.isSuccess && healthQuery.data?.status === 'ok';
   const dbReady = readinessQuery.isSuccess && readinessQuery.data?.database === 'connected';
-  const healthState = !apiConnected ? 'offline' : dbReady ? 'healthy' : 'degraded';
+  const healthState = isChecking
+    ? 'checking'
+    : !apiConnected
+      ? 'offline'
+      : dbReady
+        ? 'healthy'
+        : 'degraded';
 
   const pendingCount = pendingSummary.data?.total ?? 0;
   const pendingApprovals = pendingSummary.data?.items ?? [];
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-obsidian-950 dark:text-slate-100">
+    <div className="flex min-h-screen bg-canvas text-ink">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-control focus:bg-accent focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-accent-ink focus:shadow-floating"
+      >
+        Skip to main content
+      </a>
+
       <Sidebar
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
         pendingCount={pendingCount}
         healthState={healthState}
       />
+
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar
           title={title}
@@ -36,8 +51,17 @@ export function AppShell({ title, breadcrumbs = [], children }) {
           pendingApprovals={pendingApprovals}
           pendingCount={pendingCount}
         />
-        <main className="flex-1 p-4 sm:p-6">
-          <div className="mx-auto max-w-7xl space-y-6">{children || <Outlet />}</div>
+        <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 p-4 focus:outline-none sm:p-6">
+          <div className="mx-auto max-w-7xl space-y-6">
+            {title && (
+              <div className="border-b border-hairline pb-3">
+                <h1 className="text-[22px] font-semibold leading-tight tracking-tight text-ink sm:text-[26px]">
+                  {title}
+                </h1>
+              </div>
+            )}
+            {children || <Outlet />}
+          </div>
         </main>
       </div>
     </div>
