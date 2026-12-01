@@ -347,17 +347,20 @@ async def test_phase1_chained_audit_integrity_concurrent_deletion_and_reordering
         # PostgreSQL's append-only trigger intentionally blocks direct SQL tampering.
         # SQLite keeps the historical hash-chain tampering/deletion coverage below.
         if s.get_bind().dialect.name == "postgresql":
-            target_ev = events[3]
+            # Keep the identifier as a plain value before rollback. SQLAlchemy expires
+            # ORM instances on rollback; accessing target_ev.id afterwards would attempt
+            # implicit async IO from normal attribute access and raise MissingGreenlet.
+            target_ev_id = events[3].id
             with pytest.raises(DBAPIError):
                 await s.execute(
                     update(AuditEvent)
-                    .where(AuditEvent.id == target_ev.id)
+                    .where(AuditEvent.id == target_ev_id)
                     .values(policy_metadata={"rule_index": 999, "tampered": True})
                 )
             await s.rollback()
 
             with pytest.raises(DBAPIError):
-                await s.execute(delete(AuditEvent).where(AuditEvent.id == target_ev.id))
+                await s.execute(delete(AuditEvent).where(AuditEvent.id == target_ev_id))
             await s.rollback()
 
             intact_after_attempts = await svc.verify_integrity(s)
