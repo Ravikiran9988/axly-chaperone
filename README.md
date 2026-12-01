@@ -16,6 +16,8 @@ Chaperone is designed to reduce the impact of indirect prompt injection and unsa
 
 **Repository:** [github.com/Ravikiran9988/axly-chaperone](https://github.com/Ravikiran9988/axly-chaperone)
 
+> **Project maturity:** package metadata currently reports `0.1.0` for both backend and frontend. This is a pre-1.0 development project, not a security-certified product or a declaration of stable API compatibility. Review the deployment and security notes before exposing it to real agents.
+
 ---
 
 ## Contents
@@ -23,6 +25,7 @@ Chaperone is designed to reduce the impact of indirect prompt injection and unsa
 - [Problem and solution](#problem-and-solution)
 - [Architecture](#architecture)
 - [Security capabilities](#security-capabilities)
+- [REST and MCP API examples](#rest-and-mcp-api-examples)
 - [Technology stack](#technology-stack)
 - [Repository structure](#repository-structure)
 - [Getting started](#getting-started)
@@ -31,6 +34,7 @@ Chaperone is designed to reduce the impact of indirect prompt injection and unsa
 - [Testing and benchmark](#testing-and-benchmark)
 - [CI verification status](#ci-verification-status)
 - [Production hardening](#production-hardening)
+- [Project status and releases](#project-status-and-releases)
 - [Documentation](#documentation)
 - [Contributing](#contributing)
 - [Security reporting](#security-reporting)
@@ -53,45 +57,40 @@ Chaperone moves authorization outside the model. Every governed tool call is aut
 
 ## Architecture
 
-~~~text
-             AI Agent / MCP Client
-                      |
-          +-----------+-----------+
-          |                       |
-      REST Gateway            MCP Server
-      X-Agent-Key        Out-of-band identity
-          |                       |
-          +-----------+-----------+
-                      |
-               FastAPI Gateway
-                      |
-             Agent Authentication
-                      |
-            Deterministic Policy
-        DENY > REQUIRE_APPROVAL > ALLOW
-                      |
-             Human Approval Flow
-             (when policy requires)
-                      |
-             Execution Dispatcher
-                      |
-         +------------+------------+
-         |            |            |
-      File Tool   Database Tool  Email Tool
-      Sandbox     Allowlisted    Local mock
-         |            |            |
-         +------------+------------+
-                      |
-            Outcome Verification
-                      |
-             Hash-Chained Audit
-                      |
-                  PostgreSQL
+~~~mermaid
+flowchart TB
+    Agent["AI agent / MCP client"]
+    REST["REST ingress<br/>X-Agent-Key"]
+    MCP["MCP ingress<br/>out-of-band key"]
 
-          React Governance Console
-       Agents | Tools | Policies | Approvals
-          Security Events | Audit Logs
-\`\`\`
+    Agent --> REST
+    Agent --> MCP
+    REST --> Gateway["FastAPI gateway"]
+    MCP --> Gateway
+
+    Gateway --> Auth["Agent authentication"]
+    Auth --> Policy["Deterministic policy engine"]
+
+    Policy -->|DENY| Audit["Hash-chained audit"]
+    Policy -->|REQUIRE_APPROVAL| Review["Human approval"]
+    Policy -->|ALLOW| Dispatch["Execution dispatcher"]
+
+    Review -->|approved| Dispatch
+    Review -->|rejected or expired| Audit
+
+    Dispatch --> Files["Sandboxed file adapter"]
+    Dispatch --> Data["Allowlisted database adapter"]
+    Dispatch --> Mail["Local mock email adapter"]
+
+    Files --> Verify["Independent outcome verification"]
+    Data --> Verify
+    Mail --> Verify
+    Verify --> Audit
+    Audit --> PG[("PostgreSQL")]
+
+    Console["React governance console"] -->|Admin session + CSRF| Gateway
+    Console -->|Review and inspect| Review
+~~~
 
 ### Policy decision order
 
@@ -261,6 +260,8 @@ The backend is now available at http://127.0.0.1:8000.
 | /api/v1/gateway/evaluate | Evaluate a tool request without executing it |
 | /api/v1/gateway/execute | Policy-check and execute a controlled tool request |
 
+For an end-to-end example that creates an agent, registers a tool and policy, performs a REST call, and handles an approval, see the [REST and MCP API Examples](docs/api-examples.md).
+
 ### 5. Start the React console
 
 Open a second PowerShell terminal from the repository root:
@@ -275,6 +276,12 @@ npm run dev
 Open **http://localhost:5173** and sign in using the administrator account created above. Keep VITE_API_BASE_URL empty to use the Vite same-origin development proxy. Its default backend target is http://127.0.0.1:8000 and can be changed with VITE_PROXY_TARGET.
 
 Do not put agent keys, administrator secrets, or session credentials into VITE_* variables. The frontend authenticates through backend-managed HttpOnly cookies and CSRF headers.
+
+## REST and MCP API examples
+
+Copy-pasteable PowerShell and Python examples cover administrator login with CSRF, one-time agent-key registration, tool and policy setup, governed REST execution, idempotency, approval workflows, and out-of-band MCP authentication.
+
+See **[docs/api-examples.md](docs/api-examples.md)** for the full walkthrough.
 
 ## Run the adversarial demo
 
@@ -381,7 +388,7 @@ These results apply only to the published test scenarios and execution environme
 
 ## CI verification status
 
-**Last checked full CI run:** December 1, 2026, commit daa0d8e — [workflow run 46689580428](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46689580428).
+**Last fully inspected backend CI result:** December 1, 2026, commit c2b3a19 — [workflow run 46690420272](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46690420272). This status is a dated inspection snapshot; the badge above links to live workflow status.
 
 | Check | Result |
 |---|---|
@@ -423,9 +430,19 @@ Before exposing Chaperone to real agents or untrusted networks, review the follo
 - **Rate limiter:** the built-in limiter is per process and is not a distributed rate-limiting service.
 - **Platform testing:** Windows CI covers the implemented filesystem regression cases; it does not replace external security testing on supported operating systems.
 
+## Project status and releases
+
+- **Current package version:** `0.1.0` in both `backend/pyproject.toml` and `frontend/package.json`.
+- **Maturity:** pre-1.0 development. Interfaces, configuration, and behavior may change before a stable 1.0 release.
+- **Release source of truth:** use the repository's [GitHub Releases](https://github.com/Ravikiran9988/axly-chaperone/releases) page for published release notes and versioned artifacts.
+- **Upgrade discipline:** back up PostgreSQL and sandbox data, review migration notes, and apply Alembic migrations before deploying a newer revision.
+
+A package version in source metadata is not, by itself, evidence of a published or production-certified release.
+
 ## Documentation
 
 - [Architecture Overview](docs/architecture.md)
+- [REST and MCP API Examples](docs/api-examples.md)
 - [Security Model & Threat Boundaries](docs/security-model.md)
 - [Deterministic Policy Engine](docs/policy-engine.md)
 - [MCP Integration Guide](docs/mcp-integration.md)
