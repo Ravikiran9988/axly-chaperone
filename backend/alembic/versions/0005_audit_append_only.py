@@ -18,6 +18,11 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # These database triggers are PostgreSQL-specific. SQLite remains a lightweight
+    # migration-test dialect and relies on ORM immutability plus hash-chain checks.
+    if op.get_bind().dialect.name != "postgresql":
+        return
+
     op.execute(
         """
         CREATE OR REPLACE FUNCTION chaperone_reject_audit_mutation()
@@ -48,6 +53,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if op.get_bind().dialect.name != "postgresql":
+        return
+
     op.execute("DROP TRIGGER IF EXISTS chaperone_audit_no_truncate ON audit_events")
     op.execute("DROP TRIGGER IF EXISTS chaperone_audit_no_update_delete ON audit_events")
     op.execute("DROP FUNCTION IF EXISTS chaperone_reject_audit_mutation()")
