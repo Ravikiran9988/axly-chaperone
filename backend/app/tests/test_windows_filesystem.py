@@ -7,8 +7,9 @@ import shutil
 import subprocess
 from pathlib import Path
 
-import app.adapters.file_adapter as file_adapter
 import pytest
+
+import app.adapters.file_adapter as file_adapter
 
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows handle APIs are required")
