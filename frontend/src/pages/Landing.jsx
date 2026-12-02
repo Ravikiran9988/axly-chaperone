@@ -406,22 +406,22 @@ export function Landing() {
           id="top"
           className="landing-grid-backdrop scroll-mt-20 border-b border-[var(--landing-border)]"
         >
-          <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
-            <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.22fr)] lg:items-center lg:gap-10">
+          <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8 lg:py-14">
+            <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.22fr)] lg:items-center lg:gap-10">
               <div className="min-w-0">
                 <p className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[var(--landing-blue-text)]">
                   AI AGENT SECURITY &amp; GOVERNANCE
                 </p>
-                <h1 className="mt-4 text-3xl font-semibold leading-[1.12] tracking-[-0.025em] text-[var(--landing-ink)] sm:text-5xl">
+                <h1 className="mt-3 text-3xl font-semibold leading-[1.12] tracking-[-0.025em] text-[var(--landing-ink)] sm:text-5xl">
                   Give AI Agents the Freedom to Act. Keep Humans in Control.
                 </h1>
-                <p className="mt-5 max-w-[56ch] text-base leading-relaxed text-[var(--landing-ink-secondary)]">
+                <p className="mt-4 max-w-[56ch] text-base leading-relaxed text-[var(--landing-ink-secondary)]">
                   AXLY Chaperone is a deterministic security and governance gateway that controls
                   what AI agents can access, which actions they can execute, and when human approval
                   is required.
                 </p>
 
-                <div className="mt-8 flex flex-wrap items-center gap-3">
+                <div className="mt-6 flex flex-wrap items-center gap-3">
                   <a
                     href="#architecture"
                     className="inline-flex h-10 items-center gap-2 rounded-control bg-[var(--landing-blue)] px-5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[var(--landing-blue-hover)]"
@@ -442,6 +442,36 @@ export function Landing() {
                     />
                     <span className="sr-only"> (opens in new tab)</span>
                   </a>
+                </div>
+
+                {/* Subtle verified benchmark proof point with scope qualification */}
+                <div className="mt-5 flex items-start gap-2 border-t border-[var(--landing-border)] pt-4 text-xs leading-relaxed">
+                  <CheckCircle2
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#5ce09a]"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[var(--landing-ink-secondary)]">
+                      <strong className="font-mono font-semibold text-[var(--landing-ink)]">
+                        68/68
+                      </strong>{' '}
+                      benchmark scenarios passed in CI (34 malicious blocked, 34 legitimate allowed).{' '}
+                      <a
+                        href={`${REPO_URL}/blob/main/docs/benchmark-methodology.md`}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="inline-flex items-center gap-1 font-medium text-[var(--landing-blue-text)] hover:underline"
+                      >
+                        Benchmark methodology
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        <span className="sr-only"> (opens in new tab)</span>
+                      </a>
+                    </p>
+                    <p className="mt-1 text-[var(--landing-ink-muted)]">
+                      Applies strictly to tested deterministic scenarios; not a universal security
+                      guarantee.
+                    </p>
+                  </div>
                 </div>
               </div>
 

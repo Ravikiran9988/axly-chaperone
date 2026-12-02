@@ -31,6 +31,17 @@ describe('Public landing page and dashboard routing', () => {
       screen.getByRole('heading', { name: /Measured Against Adversarial and Legitimate Scenarios\./i })
     ).toBeInTheDocument();
     expect(screen.getByText('68 / 68')).toBeInTheDocument();
+    expect(screen.getByText('68/68')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Explore the Architecture/i })).toHaveAttribute(
+      'href',
+      '#architecture'
+    );
+    const methodologyLinks = screen.getAllByRole('link', { name: /Benchmark methodology/i });
+    expect(methodologyLinks.length).toBeGreaterThanOrEqual(2);
+    expect(methodologyLinks[0]).toHaveAttribute(
+      'href',
+      'https://github.com/Ravikiran9988/axly-chaperone/blob/main/docs/benchmark-methodology.md'
+    );
     expect(screen.getAllByText('34 / 34')).toHaveLength(2);
     expect(calls.some((c) => c.url === '/api/v1/auth/session')).toBe(false);
   });
@@ -65,12 +76,19 @@ describe('Public landing page and dashboard routing', () => {
     renderApp({ route: '/' });
 
     const preview = await screen.findByLabelText(/Interactive governance boundary preview/i);
+    expect(within(preview).getByText('documents/invoice.txt')).toBeInTheDocument();
+    expect(within(preview).getByText('200 OK')).toBeInTheDocument();
+
     await user.click(within(preview).getByRole('tab', { name: /Injected Read/i }));
     expect(within(preview).getByText('private/secrets.txt')).toBeInTheDocument();
     expect(within(preview).getByText('403 Forbidden')).toBeInTheDocument();
 
     await user.click(within(preview).getByRole('tab', { name: /Finance Email/i }));
     expect(within(preview).getByText('REQUIRE_APPROVAL')).toBeInTheDocument();
+    expect(within(preview).getByText('finance@company.com')).toBeInTheDocument();
+
+    await user.click(within(preview).getByRole('tab', { name: /Read Invoice/i }));
+    expect(within(preview).getByText('documents/invoice.txt')).toBeInTheDocument();
 
     const lifecycle = screen.getByRole('tablist', {
       name: /Six-stage Chaperone request lifecycle/i,

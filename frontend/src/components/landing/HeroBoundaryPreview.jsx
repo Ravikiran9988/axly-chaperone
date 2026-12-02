@@ -128,37 +128,45 @@ export function HeroBoundaryPreview() {
           </span>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Sample tool request scenarios"
-          className="flex flex-wrap gap-1 rounded-control bg-[var(--landing-inset)] p-1"
-        >
-          {SCENARIOS.map((item, idx) => {
-            const isSelected = item.id === active.id;
-            return (
-              <button
-                key={item.id}
-                ref={(el) => {
-                  tabRefs.current[idx] = el;
-                }}
-                id={`${idPrefix}-tab-${item.id}`}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                aria-controls={panelId}
-                tabIndex={isSelected ? 0 : -1}
-                onClick={() => setSelectedId(item.id)}
-                onKeyDown={(e) => handleKeyDown(e, idx)}
-                className={`min-h-[34px] rounded-control px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 ${
-                  isSelected
-                    ? 'bg-[var(--landing-blue)] text-white'
-                    : 'text-[var(--landing-ink-secondary)] hover:bg-white/5 hover:text-[var(--landing-ink)]'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            id={`${idPrefix}-scenario-label`}
+            className="font-mono text-xs text-[var(--landing-ink-muted)]"
+          >
+            Scenario:
+          </span>
+          <div
+            role="tablist"
+            aria-labelledby={`${idPrefix}-scenario-label`}
+            className="flex flex-wrap gap-1.5"
+          >
+            {SCENARIOS.map((item, idx) => {
+              const isSelected = item.id === active.id;
+              return (
+                <button
+                  key={item.id}
+                  ref={(el) => {
+                    tabRefs.current[idx] = el;
+                  }}
+                  id={`${idPrefix}-tab-${item.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  aria-controls={panelId}
+                  tabIndex={isSelected ? 0 : -1}
+                  onClick={() => setSelectedId(item.id)}
+                  onKeyDown={(e) => handleKeyDown(e, idx)}
+                  className={`min-h-[34px] cursor-pointer rounded-control border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 ${
+                    isSelected
+                      ? 'border-[#60a5fa]/60 bg-[var(--landing-blue)] text-white'
+                      : 'border-[var(--landing-border)] bg-[var(--landing-inset)] text-[var(--landing-ink-secondary)] hover:border-[var(--landing-border-strong)] hover:bg-white/5 hover:text-[var(--landing-ink)]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -167,7 +175,8 @@ export function HeroBoundaryPreview() {
         id={panelId}
         role="tabpanel"
         aria-labelledby={activeTabId}
-        className="divide-y divide-[var(--landing-border)] md:grid md:grid-cols-[1.14fr_1.18fr_1.08fr] md:divide-x md:divide-y-0"
+        aria-live="polite"
+        className="divide-y divide-[var(--landing-border)] md:grid md:grid-cols-[1.18fr_1.16fr_1.06fr] md:divide-x md:divide-y-0"
       >
         {/* Stage 1: AI Agent */}
         <div className="flex min-w-0 flex-col justify-between bg-[var(--landing-surface)] p-3.5 sm:p-4">
