@@ -63,6 +63,7 @@ A dedicated administrator account (`hackathon-demo`, role `super_admin`) and syn
 - [Run the adversarial demo](#run-the-adversarial-demo)
 - [REST and MCP API examples](#rest-and-mcp-api-examples)
 - [Docker Compose preview](#docker-compose-preview)
+- [AI tools, models, and libraries](#ai-tools-models--libraries)
 - [Technology stack and repository structure](#technology-stack-and-repository-structure)
 - [Production hardening and security boundaries](#production-hardening-and-security-boundaries)
 - [Documentation](#documentation)
@@ -332,6 +333,42 @@ docker compose exec backend python -m app.cli create-admin-user --username secad
 ~~~
 
 For production hardening (non-owner PostgreSQL runtime role, TLS + `CHAPERONE_COOKIE_SECURE=true`, external WORM/SIEM audit export, ingress rate limiting), see [docs/deployment.md](docs/deployment.md).
+
+---
+
+## AI Tools, Models & Libraries
+
+### AI-assisted development
+
+- **Development environment:** Antigravity, used for AI-assisted repository work.
+- **UI design and critique:** Impeccable skill, used to guide the public landing-page design and refinement.
+
+### Runtime model integration
+
+AXLY Chaperone includes an optional real-LLM demonstration driver. The model is used to decide which exposed MCP tools to call; it is **not** the authorization engine.
+
+- **API format:** OpenAI-compatible Chat Completions with function/tool calling.
+- **Default example model:** `gpt-4o-mini`. The model is configurable through `CHAPERONE_LLM_MODEL`; this is an example/default setting, not a claim that every deployment uses this model.
+- **Endpoint:** Configurable through `CHAPERONE_LLM_BASE_URL` (defaults to `https://api.openai.com/v1`).
+- **HTTP client:** HTTPX (async).
+- **Agent tool interface:** MCP Python SDK, with model-selected tool calls executed through `ChaperoneMCPClient`.
+- **Credential handling:** LLM API credentials are read from environment variables. Agent authentication is bound out of band; the model receives credential-free tool schemas.
+- **Execution modes:** `--mode llm` requires a configured compatible model endpoint and API key; `--mode fallback` runs the deterministic scripted demonstration without making LLM calls.
+
+To run the live model-backed demo, follow [Live Hackathon Demo Guide](docs/demo-guide.md). Configure `CHAPERONE_LLM_API_KEY`, `CHAPERONE_LLM_BASE_URL`, and `CHAPERONE_LLM_MODEL` in your local shell; **never commit API keys or place them in README**.
+
+### Core libraries
+
+| Area | Libraries |
+|---|---|
+| Backend and API | FastAPI, Pydantic v2, SQLAlchemy (async), asyncpg, Alembic |
+| Agent integration | MCP Python SDK, HTTPX |
+| Frontend | React, Vite, Tailwind CSS, React Router, TanStack Query, Axios |
+| UI and data visualization | Lucide React, Recharts, React Hook Form, Zod |
+| Testing and quality | Pytest, pytest-asyncio, Vitest, Testing Library, Ruff |
+| Delivery and security checks | Docker, Nginx, GitHub Actions, Gitleaks, npm audit |
+
+**Security boundary:** Chaperone's policy engine remains deterministic backend code. The LLM can propose tool calls, but every call still passes through Chaperone authentication, policy evaluation, approval controls where required, restricted adapters, verification, and audit logging.
 
 ---
 
