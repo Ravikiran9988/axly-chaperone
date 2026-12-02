@@ -60,15 +60,18 @@ const SCENARIOS = [
 ];
 
 const TONE_BADGE = {
-  allow: 'border-emerald-400/35 bg-emerald-500/12 text-[#5ce09a]',
-  deny: 'border-rose-400/35 bg-rose-500/12 text-[#ff8585]',
-  warn: 'border-amber-400/35 bg-amber-500/12 text-[#f8c15c]',
+  allow:
+    'border-[var(--landing-allow-border)] bg-[var(--landing-allow-bg)] text-[var(--landing-allow-fg)]',
+  deny:
+    'border-[var(--landing-deny-border)] bg-[var(--landing-deny-bg)] text-[var(--landing-deny-fg)]',
+  warn:
+    'border-[var(--landing-warn-border)] bg-[var(--landing-warn-bg)] text-[var(--landing-warn-fg)]',
 };
 
 const TONE_ACCENT = {
-  allow: 'bg-[#0c1d1c]',
-  deny: 'bg-[#1a1017]',
-  warn: 'bg-[#19150f]',
+  allow: 'bg-[var(--landing-allow-bg)]',
+  deny: 'bg-[var(--landing-deny-bg)]',
+  warn: 'bg-[var(--landing-warn-bg)]',
 };
 
 export function HeroBoundaryPreview() {
@@ -107,13 +110,13 @@ export function HeroBoundaryPreview() {
   const getToolStateTone = (toolName) => {
     if (active.tool !== toolName) return 'text-[var(--landing-ink-muted)]';
     if (active.tone === 'allow') return 'font-medium text-[var(--landing-ink)]';
-    if (active.tone === 'deny') return 'text-[#ff8585]';
-    return 'text-[#f8c15c]';
+    if (active.tone === 'deny') return 'text-[var(--landing-deny-fg)]';
+    return 'text-[var(--landing-warn-fg)]';
   };
 
   return (
     <div
-      className="overflow-hidden rounded-panel border border-[var(--landing-border-strong)] bg-[var(--landing-surface)]"
+      className="landing-panel-shadow overflow-hidden rounded-panel border border-[var(--landing-border-strong)] bg-[var(--landing-surface)] transition-colors duration-150"
       aria-label="Interactive governance boundary preview"
     >
       {/* Top Bar + Scenario Selector */}
@@ -158,8 +161,8 @@ export function HeroBoundaryPreview() {
                   onKeyDown={(e) => handleKeyDown(e, idx)}
                   className={`min-h-[34px] cursor-pointer rounded-control border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 ${
                     isSelected
-                      ? 'border-[#60a5fa]/60 bg-[var(--landing-blue)] text-white'
-                      : 'border-[var(--landing-border)] bg-[var(--landing-inset)] text-[var(--landing-ink-secondary)] hover:border-[var(--landing-border-strong)] hover:bg-white/5 hover:text-[var(--landing-ink)]'
+                      ? 'border-[var(--landing-blue)] bg-[var(--landing-blue)] text-white'
+                      : 'border-[var(--landing-border-strong)] bg-[var(--landing-surface)] text-[var(--landing-ink-secondary)] hover:bg-[var(--landing-hover-tint)] hover:text-[var(--landing-ink)]'
                   }`}
                 >
                   {item.label}
@@ -296,13 +299,22 @@ export function HeroBoundaryPreview() {
 
           <div className="mt-4 flex items-center gap-1.5 border-t border-[var(--landing-border)] pt-2.5 font-mono text-xs text-[var(--landing-ink-secondary)]">
             {active.tone === 'allow' && (
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#5ce09a]" aria-hidden="true" />
+              <CheckCircle2
+                className="h-3.5 w-3.5 shrink-0 text-[var(--landing-allow-fg)]"
+                aria-hidden="true"
+              />
             )}
             {active.tone === 'deny' && (
-              <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[#ff8585]" aria-hidden="true" />
+              <ShieldAlert
+                className="h-3.5 w-3.5 shrink-0 text-[var(--landing-deny-fg)]"
+                aria-hidden="true"
+              />
             )}
             {active.tone === 'warn' && (
-              <Clock className="h-3.5 w-3.5 shrink-0 text-[#f8c15c]" aria-hidden="true" />
+              <Clock
+                className="h-3.5 w-3.5 shrink-0 text-[var(--landing-warn-fg)]"
+                aria-hidden="true"
+              />
             )}
             <span>{active.status}</span>
           </div>

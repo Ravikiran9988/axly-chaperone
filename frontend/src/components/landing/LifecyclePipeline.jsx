@@ -133,8 +133,8 @@ export function LifecyclePipeline() {
               onKeyDown={(e) => handleKeyDown(e, idx)}
               className={`group flex min-h-[44px] min-w-0 flex-col items-start rounded-panel border p-3.5 text-left transition-colors duration-150 ${
                 isSelected
-                  ? 'border-[#3b82f6] bg-[var(--landing-elevated)]'
-                  : 'border-[var(--landing-border)] bg-[var(--landing-surface)] hover:border-[var(--landing-border-strong)] hover:bg-[var(--landing-elevated)]/60'
+                  ? 'border-[var(--landing-blue)] bg-[var(--landing-elevated)]'
+                  : 'border-[var(--landing-border)] bg-[var(--landing-surface)] hover:border-[var(--landing-border-strong)] hover:bg-[var(--landing-hover-tint)]'
               }`}
             >
               <div className="flex w-full items-center justify-between gap-2">
@@ -174,12 +174,12 @@ export function LifecyclePipeline() {
         id={panelId}
         role="tabpanel"
         aria-labelledby={activeTabId}
-        className="rounded-panel border border-[var(--landing-border-strong)] bg-[var(--landing-surface)] p-5 sm:p-6"
+        className="landing-panel-shadow rounded-panel border border-[var(--landing-border-strong)] bg-[var(--landing-surface)] p-5 sm:p-6"
       >
         <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-start">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-[#3b82f6]/40 bg-[#2563eb]/15 text-[var(--landing-blue-text)]">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-[var(--landing-blue-border)] bg-[var(--landing-blue-soft)] text-[var(--landing-blue-text)]">
                 <CurrentIcon className="h-4 w-4" aria-hidden="true" />
               </div>
               <h3 className="text-base font-semibold text-[var(--landing-ink)]">
@@ -193,7 +193,7 @@ export function LifecyclePipeline() {
             <p className="mt-3 max-w-[58ch] text-sm leading-relaxed text-[var(--landing-ink-secondary)]">
               {current.detail}
             </p>
-            <div className="mt-3 flex items-start gap-2 text-xs font-medium text-[#5ce09a]">
+            <div className="mt-3 flex items-start gap-2 text-xs font-medium text-[var(--landing-allow-fg)]">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{current.invariant}</span>
             </div>
@@ -204,7 +204,7 @@ export function LifecyclePipeline() {
               type="button"
               onClick={() => focusStep(Math.max(0, activeIndex - 1))}
               disabled={activeIndex === 0}
-              className="inline-flex h-9 items-center gap-1 rounded-control border border-[var(--landing-border-strong)] bg-[var(--landing-elevated)] px-3 text-xs font-medium text-[var(--landing-ink)] transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-9 items-center gap-1 rounded-control border border-[var(--landing-border-strong)] bg-[var(--landing-elevated)] px-3 text-xs font-medium text-[var(--landing-ink)] transition-colors hover:bg-[var(--landing-hover-tint)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
               Previous
@@ -213,7 +213,7 @@ export function LifecyclePipeline() {
               type="button"
               onClick={() => focusStep(Math.min(LIFECYCLE_STEPS.length - 1, activeIndex + 1))}
               disabled={activeIndex === LIFECYCLE_STEPS.length - 1}
-              className="inline-flex h-9 items-center gap-1 rounded-control border border-[var(--landing-border-strong)] bg-[var(--landing-elevated)] px-3 text-xs font-medium text-[var(--landing-ink)] transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-9 items-center gap-1 rounded-control border border-[var(--landing-border-strong)] bg-[var(--landing-elevated)] px-3 text-xs font-medium text-[var(--landing-ink)] transition-colors hover:bg-[var(--landing-hover-tint)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               Next
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />

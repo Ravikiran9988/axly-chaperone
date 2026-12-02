@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { installMockApiAdapter, paginated, renderApp, signInAsAdmin } from './testUtils';
 
@@ -117,5 +117,42 @@ describe('Public landing page and dashboard routing', () => {
 
     await signInAsAdmin(user);
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+  });
+
+  it('defaults to light mode on /, persists toggle via axly-landing-theme, and leaves dashboard light mode untouched', async () => {
+    const user = userEvent.setup();
+    window.localStorage.removeItem('axly-landing-theme');
+    window.localStorage.removeItem('axly_chaperone_theme');
+    installMockApiAdapter(() => undefined);
+
+    renderApp({ route: '/' });
+
+    const landingRoot = document.querySelector('.landing-root');
+    expect(landingRoot).toHaveAttribute('data-landing-theme', 'light');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Dark mode' }));
+    expect(landingRoot).toHaveAttribute('data-landing-theme', 'dark');
+    expect(window.localStorage.getItem('axly-landing-theme')).toBe('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(window.localStorage.getItem('axly_chaperone_theme')).not.toBe('dark');
+
+    // Persists across reload/remount
+    cleanup();
+    renderApp({ route: '/' });
+    expect(document.querySelector('.landing-root')).toHaveAttribute('data-landing-theme', 'dark');
+
+    // Toggle inside mobile drawer also switches back cleanly
+    await user.click(screen.getByRole('button', { name: /Open navigation menu/i }));
+    const mobileDialog = screen.getByRole('dialog', { name: /Mobile menu/i });
+    await user.click(within(mobileDialog).getByRole('button', { name: /Light Mode/i }));
+    expect(document.querySelector('.landing-root')).toHaveAttribute('data-landing-theme', 'light');
+    expect(window.localStorage.getItem('axly-landing-theme')).toBe('light');
+
+    // Invalid stored value falls back cleanly to Light Mode
+    cleanup();
+    window.localStorage.setItem('axly-landing-theme', 'unexpected-value');
+    renderApp({ route: '/' });
+    expect(document.querySelector('.landing-root')).toHaveAttribute('data-landing-theme', 'light');
   });
 });

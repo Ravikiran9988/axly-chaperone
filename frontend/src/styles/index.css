@@ -251,34 +251,126 @@
 
 /* ==========================================================================
    Public Landing Surface (.landing-root)
-   Isolated deep-navy enterprise cybersecurity world; leaves Archival Vellum
-   and Graphite Vault admin dashboard tokens untouched.
+   Strictly page-scoped Light Mode (default) and Dark Mode worlds; leaves
+   Archival Vellum and Graphite Vault governance dashboard tokens untouched.
    ========================================================================== */
-.landing-root {
-  --landing-bg: #070b14;
-  --landing-surface: #0b1120;
-  --landing-elevated: #10182b;
-  --landing-inset: #080d18;
-  --landing-border: rgba(148, 163, 184, 0.16);
-  --landing-border-strong: rgba(148, 163, 184, 0.28);
-  --landing-ink: #f3f6fc;
-  --landing-ink-secondary: #b6c2d9;
-  --landing-ink-muted: #94a3c0;
-  --landing-blue: #2563eb;
-  --landing-blue-hover: #1d4ed8;
-  --landing-blue-text: #7cb4ff;
-  --landing-violet-text: #bdaeff;
+.landing-root,
+.landing-root[data-landing-theme='light'] {
+  --landing-bg: #ffffff;
+  --landing-bg-alt: #f6f8fc;
+  --landing-surface: #ffffff;
+  --landing-elevated: #f1f5f9;
+  --landing-inset: #f8fafc;
+  --landing-bypassed-bg: #f8fafc;
+  --landing-header-bg: rgba(255, 255, 255, 0.94);
+  --landing-footer-bg: #f1f5f9;
+  --landing-overlay: rgba(15, 23, 42, 0.45);
+  --landing-hover-tint: rgba(15, 23, 42, 0.05);
+
+  --landing-border: #e2e8f0;
+  --landing-border-strong: #cbd5e1;
+  --landing-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 20px -10px rgba(15, 23, 42, 0.08);
+
+  --landing-ink: #0f172a;
+  --landing-ink-secondary: #334155;
+  --landing-ink-muted: #475569;
+
+  --landing-blue: #1d4ed8;
+  --landing-blue-hover: #1e40af;
+  --landing-blue-text: #1d4ed8;
+  --landing-blue-soft: #eff6ff;
+  --landing-blue-border: rgba(29, 78, 216, 0.28);
+
+  --landing-violet-text: #6d28d9;
+  --landing-violet-soft: #f5f3ff;
+  --landing-violet-border: rgba(109, 40, 217, 0.28);
+
+  --landing-allow-fg: #047857;
+  --landing-allow-bg: #ecfdf5;
+  --landing-allow-border: rgba(4, 120, 87, 0.28);
+
+  --landing-deny-fg: #b91c1c;
+  --landing-deny-bg: #fef2f2;
+  --landing-deny-border: rgba(185, 28, 28, 0.28);
+
+  --landing-warn-fg: #b45309;
+  --landing-warn-bg: #fffbeb;
+  --landing-warn-border: rgba(180, 83, 9, 0.30);
+
+  --landing-selection-bg: rgba(29, 78, 216, 0.16);
+  --landing-selection-ink: #0f172a;
+  --landing-backdrop: radial-gradient(
+    ellipse 76% 48% at 50% -10%,
+    rgba(37, 99, 235, 0.08),
+    rgba(109, 40, 217, 0.04) 55%,
+    transparent 78%
+  );
 
   background-color: var(--landing-bg);
   color: var(--landing-ink);
-  color-scheme: dark;
+  color-scheme: light;
   caret-color: var(--landing-blue-text);
   overflow-x: clip;
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.landing-root[data-landing-theme='dark'] {
+  --landing-bg: #070b14;
+  --landing-bg-alt: #090e1a;
+  --landing-surface: #0b1120;
+  --landing-elevated: #10182b;
+  --landing-inset: #080d18;
+  --landing-bypassed-bg: #060912;
+  --landing-header-bg: rgba(7, 11, 20, 0.92);
+  --landing-footer-bg: #060911;
+  --landing-overlay: rgba(0, 0, 0, 0.72);
+  --landing-hover-tint: rgba(255, 255, 255, 0.06);
+
+  --landing-border: rgba(148, 163, 184, 0.16);
+  --landing-border-strong: rgba(148, 163, 184, 0.28);
+  --landing-shadow: none;
+
+  --landing-ink: #f3f6fc;
+  --landing-ink-secondary: #b6c2d9;
+  --landing-ink-muted: #94a3c0;
+
+  --landing-blue: #2563eb;
+  --landing-blue-hover: #1d4ed8;
+  --landing-blue-text: #7cb4ff;
+  --landing-blue-soft: rgba(37, 99, 235, 0.15);
+  --landing-blue-border: rgba(59, 130, 246, 0.45);
+
+  --landing-violet-text: #bdaeff;
+  --landing-violet-soft: rgba(124, 92, 255, 0.15);
+  --landing-violet-border: rgba(124, 92, 255, 0.45);
+
+  --landing-allow-fg: #5ce09a;
+  --landing-allow-bg: #0c1d1c;
+  --landing-allow-border: rgba(52, 211, 153, 0.38);
+
+  --landing-deny-fg: #ff8585;
+  --landing-deny-bg: #1a1017;
+  --landing-deny-border: rgba(251, 113, 133, 0.38);
+
+  --landing-warn-fg: #f8c15c;
+  --landing-warn-bg: #19150f;
+  --landing-warn-border: rgba(251, 191, 36, 0.38);
+
+  --landing-selection-bg: rgba(59, 130, 246, 0.28);
+  --landing-selection-ink: #ffffff;
+  --landing-backdrop: radial-gradient(
+    ellipse 74% 48% at 50% -8%,
+    rgba(37, 99, 235, 0.16),
+    rgba(124, 92, 255, 0.08) 54%,
+    transparent 78%
+  );
+
+  color-scheme: dark;
 }
 
 .landing-root ::selection {
-  background-color: rgba(59, 130, 246, 0.28);
-  color: #ffffff;
+  background-color: var(--landing-selection-bg);
+  color: var(--landing-selection-ink);
 }
 
 .landing-root a:focus-visible,
@@ -288,13 +380,12 @@
 }
 
 .landing-grid-backdrop {
-  background-image: radial-gradient(
-    ellipse 74% 48% at 50% -8%,
-    rgba(37, 99, 235, 0.16),
-    rgba(124, 92, 255, 0.08) 54%,
-    transparent 78%
-  );
+  background-image: var(--landing-backdrop);
   background-repeat: no-repeat;
+}
+
+.landing-panel-shadow {
+  box-shadow: var(--landing-shadow);
 }
 
 @keyframes landingSignalPulse {

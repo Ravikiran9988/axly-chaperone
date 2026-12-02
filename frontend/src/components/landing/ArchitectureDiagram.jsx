@@ -42,21 +42,21 @@ const FLOW_MODES = [
 function ArchNode({ icon: Icon, title, subtitle, badge, active, accent = 'blue' }) {
   const accentRing =
     accent === 'violet'
-      ? 'border-[#7c5cff]/50 bg-[#131932]'
+      ? 'border-[var(--landing-violet-border)] bg-[var(--landing-violet-soft)]'
       : accent === 'green'
-        ? 'border-emerald-400/45 bg-[#0c1d1c]'
+        ? 'border-[var(--landing-allow-border)] bg-[var(--landing-allow-bg)]'
         : accent === 'amber'
-          ? 'border-amber-400/45 bg-[#1b1712]'
+          ? 'border-[var(--landing-warn-border)] bg-[var(--landing-warn-bg)]'
           : accent === 'red'
-            ? 'border-rose-400/45 bg-[#1c1118]'
-            : 'border-[#3b82f6]/50 bg-[var(--landing-elevated)]';
+            ? 'border-[var(--landing-deny-border)] bg-[var(--landing-deny-bg)]'
+            : 'border-[var(--landing-blue-border)] bg-[var(--landing-elevated)]';
 
   return (
     <div
-      className={`min-w-0 rounded-panel border p-4 transition-colors duration-200 ${
+      className={`landing-panel-shadow min-w-0 rounded-panel border p-4 transition-colors duration-200 ${
         active
           ? accentRing
-          : 'border-dashed border-[var(--landing-border)] bg-[#060912]'
+          : 'border-dashed border-[var(--landing-border-strong)] bg-[var(--landing-bypassed-bg)]'
       }`}
     >
       <div className="flex items-start justify-between gap-2">
@@ -188,7 +188,7 @@ export function ArchitectureDiagram() {
       <div className="grid gap-2 py-1 text-xs md:grid-cols-3">
         <div
           className={`flex items-center gap-2 font-mono ${
-            isActive(['approval']) ? 'text-[#f8c15c]' : 'text-[var(--landing-ink-muted)]'
+            isActive(['approval']) ? 'text-[var(--landing-warn-fg)]' : 'text-[var(--landing-ink-muted)]'
           }`}
         >
           <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -207,7 +207,7 @@ export function ArchitectureDiagram() {
         <div
           className={`flex items-center gap-2 font-mono ${
             flowMode === 'deny' || flowMode === 'all'
-              ? 'text-[#ff8585]'
+              ? 'text-[var(--landing-deny-fg)]'
               : 'text-[var(--landing-ink-muted)]'
           }`}
         >
@@ -249,10 +249,10 @@ export function ArchitectureDiagram() {
 
         <div className="lg:col-span-3">
           <div
-            className={`h-full rounded-panel border p-4 transition-colors duration-200 ${
+            className={`landing-panel-shadow h-full rounded-panel border p-4 transition-colors duration-200 ${
               isActive(['allow', 'approval'])
-                ? 'border-[#3b82f6]/45 bg-[var(--landing-elevated)]'
-                : 'border-dashed border-[var(--landing-border)] bg-[#060912]'
+                ? 'border-[var(--landing-blue-border)] bg-[var(--landing-elevated)]'
+                : 'border-dashed border-[var(--landing-border-strong)] bg-[var(--landing-bypassed-bg)]'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
