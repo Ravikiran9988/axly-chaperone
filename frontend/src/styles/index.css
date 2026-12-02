@@ -248,3 +248,67 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ==========================================================================
+   Public Landing Surface (.landing-root)
+   Isolated deep-navy enterprise cybersecurity world; leaves Archival Vellum
+   and Graphite Vault admin dashboard tokens untouched.
+   ========================================================================== */
+.landing-root {
+  --landing-bg: #070b14;
+  --landing-surface: #0b1120;
+  --landing-elevated: #10182b;
+  --landing-inset: #080d18;
+  --landing-border: rgba(148, 163, 184, 0.16);
+  --landing-border-strong: rgba(148, 163, 184, 0.28);
+  --landing-ink: #f3f6fc;
+  --landing-ink-secondary: #b6c2d9;
+  --landing-ink-muted: #94a3c0;
+  --landing-blue: #2563eb;
+  --landing-blue-hover: #1d4ed8;
+  --landing-blue-text: #7cb4ff;
+  --landing-violet-text: #bdaeff;
+
+  background-color: var(--landing-bg);
+  color: var(--landing-ink);
+  color-scheme: dark;
+  caret-color: var(--landing-blue-text);
+  overflow-x: clip;
+}
+
+.landing-root ::selection {
+  background-color: rgba(59, 130, 246, 0.28);
+  color: #ffffff;
+}
+
+.landing-root a:focus-visible,
+.landing-root button:focus-visible {
+  outline: 2px solid var(--landing-blue-text);
+  outline-offset: 2px;
+}
+
+.landing-grid-backdrop {
+  background-image: radial-gradient(
+    ellipse 74% 48% at 50% -8%,
+    rgba(37, 99, 235, 0.16),
+    rgba(124, 92, 255, 0.08) 54%,
+    transparent 78%
+  );
+  background-repeat: no-repeat;
+}
+
+@keyframes landingSignalPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+.landing-signal-dot {
+  animation: landingSignalPulse 2.4s cubic-bezier(0.2, 0, 0, 1) infinite;
+}

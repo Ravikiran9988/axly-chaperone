@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { ProtectedRoute } from '../components/layout/ProtectedRoute';
+import { Landing } from '../pages/Landing';
 import { Login } from '../pages/Login';
 import { Overview } from '../pages/Overview';
 import { Agents } from '../pages/Agents';
@@ -25,9 +26,10 @@ function ProtectedPage({ title, breadcrumbs, children }) {
 export function AppRouter() {
   return (
     <Routes>
+      <Route path="/" element={<Landing />} />
       <Route path="/login" element={<Login />} />
       <Route
-        path="/"
+        path="/overview"
         element={
           <ProtectedPage title="Overview" breadcrumbs={[{ label: 'Overview' }]}>
             <Overview />
@@ -37,7 +39,10 @@ export function AppRouter() {
       <Route
         path="/agents"
         element={
-          <ProtectedPage title="Agents" breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Agents' }]}>
+          <ProtectedPage
+            title="Agents"
+            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Agents' }]}
+          >
             <Agents />
           </ProtectedPage>
         }
@@ -48,7 +53,7 @@ export function AppRouter() {
           <ProtectedPage
             title="Agent Details"
             breadcrumbs={[
-              { label: 'Overview', to: '/' },
+              { label: 'Overview', to: '/overview' },
               { label: 'Agents', to: '/agents' },
               { label: 'Details' },
             ]}
@@ -60,7 +65,10 @@ export function AppRouter() {
       <Route
         path="/tools"
         element={
-          <ProtectedPage title="Tools" breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Tools' }]}>
+          <ProtectedPage
+            title="Tools"
+            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Tools' }]}
+          >
             <Tools />
           </ProtectedPage>
         }
@@ -68,7 +76,10 @@ export function AppRouter() {
       <Route
         path="/policies"
         element={
-          <ProtectedPage title="Policies" breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Policies' }]}>
+          <ProtectedPage
+            title="Policies"
+            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Policies' }]}
+          >
             <Policies />
           </ProtectedPage>
         }
@@ -76,7 +87,10 @@ export function AppRouter() {
       <Route
         path="/approvals"
         element={
-          <ProtectedPage title="Approval Center" breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Approvals' }]}>
+          <ProtectedPage
+            title="Approval Center"
+            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Approvals' }]}
+          >
             <Approvals />
           </ProtectedPage>
         }
@@ -86,7 +100,7 @@ export function AppRouter() {
         element={
           <ProtectedPage
             title="Security Events"
-            breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Security Events' }]}
+            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Security Events' }]}
           >
             <SecurityEvents />
           </ProtectedPage>
@@ -95,7 +109,10 @@ export function AppRouter() {
       <Route
         path="/audit-logs"
         element={
-          <ProtectedPage title="Audit Logs" breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Audit Logs' }]}>
+          <ProtectedPage
+            title="Audit Logs"
+            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Audit Logs' }]}
+          >
             <AuditLogs />
           </ProtectedPage>
         }
@@ -103,7 +120,10 @@ export function AppRouter() {
       <Route
         path="/settings"
         element={
-          <ProtectedPage title="Settings & Health" breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Settings' }]}>
+          <ProtectedPage
+            title="Settings & Health"
+            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Settings' }]}
+          >
             <Settings />
           </ProtectedPage>
         }

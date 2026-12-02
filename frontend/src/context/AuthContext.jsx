@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   clearAuthSessionState,
@@ -17,7 +18,12 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient();
-  const [status, setStatus] = useState(hasMemoryCredentials() ? 'authenticated' : 'checking');
+  const location = useLocation();
+  const isPublicLanding = location.pathname === '/';
+  const [hasCheckedSession, setHasCheckedSession] = useState(false);
+  const [status, setStatus] = useState(
+    hasMemoryCredentials() ? 'authenticated' : isPublicLanding ? 'unauthenticated' : 'checking'
+  );
   const [user, setUser] = useState(null);
   const [sessionNotice, setSessionNotice] = useState(null);
   const idleTimerRef = useRef(null);
@@ -27,6 +33,7 @@ export function AuthProvider({ children }) {
       clearAuthSessionState();
       queryClient.clear();
       setUser(null);
+      setHasCheckedSession(true);
       setStatus('unauthenticated');
       setSessionNotice(notice);
     },
@@ -51,6 +58,7 @@ export function AuthProvider({ children }) {
       authenticatedAt: new Date().toISOString(),
     });
     setSessionNotice(null);
+    setHasCheckedSession(true);
     setStatus('authenticated');
     return sessionInfo;
   }, []);
@@ -76,9 +84,13 @@ export function AuthProvider({ children }) {
     });
   }, [clearSessionState]);
 
-  // Verify active HttpOnly cookie session on initial load
+  // Verify active HttpOnly cookie session once when accessing login or dashboard routes
   useEffect(() => {
+    if (isPublicLanding || hasCheckedSession) {
+      return undefined;
+    }
     let cancelled = false;
+    setStatus((prev) => (hasMemoryCredentials() ? prev : 'checking'));
     fetchCurrentAdminSession()
       .then((sessionInfo) => {
         if (cancelled) return;
@@ -89,10 +101,12 @@ export function AuthProvider({ children }) {
           expiresAt: sessionInfo.expiresAt,
           authenticatedAt: new Date().toISOString(),
         });
+        setHasCheckedSession(true);
         setStatus('authenticated');
       })
       .catch(() => {
         if (cancelled) return;
+        setHasCheckedSession(true);
         if (!hasMemoryCredentials()) {
           setStatus('unauthenticated');
         }
@@ -100,11 +114,14 @@ export function AuthProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isPublicLanding, hasCheckedSession]);
+
+  const effectiveStatus =
+    !isPublicLanding && !hasCheckedSession && !hasMemoryCredentials() ? 'checking' : status;
 
   // In-memory inactivity lock timer
   useEffect(() => {
-    if (status !== 'authenticated') {
+    if (effectiveStatus !== 'authenticated') {
       if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
       return undefined;
     }
@@ -127,16 +144,16 @@ export function AuthProvider({ children }) {
       if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
       events.forEach((evt) => window.removeEventListener(evt, resetIdleTimer));
     };
-  }, [status, logout]);
+  }, [effectiveStatus, logout]);
 
   const clearNotice = useCallback(() => setSessionNotice(null), []);
 
   const value = useMemo(
     () => ({
       authMode: 'session_cookie',
-      status,
-      isChecking: status === 'checking',
-      isAuthenticated: status === 'authenticated',
+      status: effectiveStatus,
+      isChecking: effectiveStatus === 'checking',
+      isAuthenticated: effectiveStatus === 'authenticated',
       user,
       canApprove: !user?.role || user.role === 'approver' || user.role === 'super_admin',
       canManageConfig: !user?.role || user.role === 'super_admin',
@@ -145,7 +162,7 @@ export function AuthProvider({ children }) {
       login,
       logout,
     }),
-    [status, user, sessionNotice, clearNotice, login, logout]
+    [effectiveStatus, user, sessionNotice, clearNotice, login, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

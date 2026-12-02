@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
@@ -24,11 +24,12 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 
 export function Login() {
-  const { login, sessionNotice, clearNotice } = useAuth();
+  const { login, isAuthenticated, user, sessionNotice, clearNotice } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
-  const fromPath = location.state?.from?.pathname || '/';
+  const requestedFrom = location.state?.from?.pathname;
+  const fromPath = requestedFrom && requestedFrom !== '/' ? requestedFrom : '/overview';
 
   const healthQuery = useHealthQuery();
   const readinessQuery = useReadinessQuery();
@@ -115,20 +116,30 @@ export function Login() {
   return (
     <div className="flex min-h-screen flex-col justify-between bg-canvas px-4 py-8 text-ink">
       <header className="mx-auto flex w-full max-w-md items-center justify-between gap-4">
-        <BrandLogo />
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-          title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-          className="flex h-9 w-9 items-center justify-center rounded-control border border-strong bg-surface text-ink-secondary transition-colors duration-150 ease-ledger hover:bg-hovertint hover:text-ink"
-        >
-          {theme === 'dark' ? (
-            <Sun className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <Moon className="h-4 w-4" aria-hidden="true" />
-          )}
-        </button>
+        <Link to="/" aria-label="Return to AXLY Chaperone landing page">
+          <BrandLogo />
+        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/"
+            className="inline-flex h-9 items-center rounded-control border border-hairline bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors duration-150 ease-ledger hover:bg-hovertint hover:text-ink"
+          >
+            Home
+          </Link>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            className="flex h-9 w-9 items-center justify-center rounded-control border border-strong bg-surface text-ink-secondary transition-colors duration-150 ease-ledger hover:bg-hovertint hover:text-ink"
+          >
+            {theme === 'dark' ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </header>
 
       <main id="main-content" className="mx-auto my-6 w-full max-w-md">
@@ -228,6 +239,17 @@ export function Login() {
               Bootstrap Key
             </button>
           </div>
+
+          {isAuthenticated && (
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-control border p-3 text-xs status-badge-success">
+              <span>
+                Signed in as <strong className="font-mono">{user?.reviewerId || 'admin'}</strong>.
+              </span>
+              <Link to="/overview" className="font-semibold underline">
+                Open Overview
+              </Link>
+            </div>
+          )}
 
           {sessionNotice && (
             <div

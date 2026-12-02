@@ -17,7 +17,7 @@ import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { cn } from '../../utils/cn';
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '/overview', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/agents', label: 'Agents', icon: Bot },
   { to: '/tools', label: 'Tools', icon: Wrench },
   { to: '/policies', label: 'Policies', icon: ShieldCheck },
