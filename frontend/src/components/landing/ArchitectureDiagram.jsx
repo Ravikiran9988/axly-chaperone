@@ -51,6 +51,18 @@ function ArchNode({ icon: Icon, title, subtitle, badge, active, accent = 'blue' 
             ? 'border-[var(--landing-deny-border)] bg-[var(--landing-deny-bg)]'
             : 'border-[var(--landing-blue-border)] bg-[var(--landing-elevated)]';
 
+  const iconTone = !active
+    ? 'text-[var(--landing-ink-muted)]'
+    : accent === 'violet'
+      ? 'text-[var(--landing-violet-text)]'
+      : accent === 'green'
+        ? 'text-[var(--landing-allow-fg)]'
+        : accent === 'amber'
+          ? 'text-[var(--landing-warn-fg)]'
+          : accent === 'red'
+            ? 'text-[var(--landing-deny-fg)]'
+            : 'text-[var(--landing-blue-text)]';
+
   return (
     <div
       className={`landing-panel-shadow min-w-0 rounded-panel border p-4 transition-colors duration-200 ${
@@ -61,16 +73,7 @@ function ArchNode({ icon: Icon, title, subtitle, badge, active, accent = 'blue' 
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <Icon
-            className={`h-4 w-4 shrink-0 ${
-              active
-                ? accent === 'violet'
-                  ? 'text-[var(--landing-violet-text)]'
-                  : 'text-[var(--landing-blue-text)]'
-                : 'text-[var(--landing-ink-muted)]'
-            }`}
-            aria-hidden="true"
-          />
+          <Icon className={`h-4 w-4 shrink-0 ${iconTone}`} aria-hidden="true" />
           <span
             className={`text-xs font-semibold ${
               active ? 'text-[var(--landing-ink)]' : 'text-[var(--landing-ink-muted)]'
@@ -115,7 +118,9 @@ export function ArchitectureDiagram() {
           <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--landing-blue-text)]">
             OUT-OF-MODEL ENFORCEMENT TOPOLOGY
           </p>
-          <p className="mt-1 text-xs text-[var(--landing-ink-secondary)]">{activeMeta.caption}</p>
+          <p aria-live="polite" className="mt-1 text-xs text-[var(--landing-ink-secondary)]">
+            {activeMeta.caption}
+          </p>
         </div>
 
         <div
@@ -188,7 +193,9 @@ export function ArchitectureDiagram() {
       <div className="grid gap-2 py-1 text-xs md:grid-cols-3">
         <div
           className={`flex items-center gap-2 font-mono ${
-            isActive(['approval']) ? 'text-[var(--landing-warn-fg)]' : 'text-[var(--landing-ink-muted)]'
+            isActive(['approval'])
+              ? 'font-medium text-[var(--landing-warn-fg)]'
+              : 'text-[var(--landing-ink-muted)] line-through decoration-[var(--landing-border-strong)]'
           }`}
         >
           <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -197,8 +204,8 @@ export function ArchitectureDiagram() {
         <div
           className={`flex items-center gap-2 font-mono ${
             isActive(['allow'])
-              ? 'text-[var(--landing-blue-text)]'
-              : 'text-[var(--landing-ink-muted)]'
+              ? 'font-medium text-[var(--landing-blue-text)]'
+              : 'text-[var(--landing-ink-muted)] line-through decoration-[var(--landing-border-strong)]'
           }`}
         >
           <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -207,8 +214,8 @@ export function ArchitectureDiagram() {
         <div
           className={`flex items-center gap-2 font-mono ${
             flowMode === 'deny' || flowMode === 'all'
-              ? 'text-[var(--landing-deny-fg)]'
-              : 'text-[var(--landing-ink-muted)]'
+              ? 'font-medium text-[var(--landing-deny-fg)]'
+              : 'text-[var(--landing-ink-muted)] line-through decoration-[var(--landing-border-strong)]'
           }`}
         >
           <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -229,7 +236,11 @@ export function ArchitectureDiagram() {
           />
         </div>
 
-        <div className="flex items-center justify-center text-[var(--landing-ink-muted)] lg:col-span-1">
+        <div
+          className={`flex items-center justify-center lg:col-span-1 ${
+            isActive(['approval']) ? 'text-[var(--landing-warn-fg)]' : 'text-[var(--landing-ink-muted)] opacity-35'
+          }`}
+        >
           <ArrowRight className="h-4 w-4 rotate-90 lg:rotate-0" aria-hidden="true" />
         </div>
 

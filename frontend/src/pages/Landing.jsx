@@ -309,7 +309,7 @@ function LandingThemeSwitch({ theme, onChange, compact = true }) {
         aria-pressed={isLight}
         className={`flex h-7 w-7 items-center justify-center rounded-[3px] transition-colors duration-150 ${
           isLight
-            ? 'bg-[var(--landing-surface)] text-[var(--landing-blue-text)] shadow-sm'
+            ? 'bg-[var(--landing-blue)] text-white'
             : 'text-[var(--landing-ink-muted)] hover:text-[var(--landing-ink)]'
         }`}
       >
@@ -422,15 +422,18 @@ export function Landing() {
             </Link>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            aria-label="Open navigation menu"
-            aria-expanded={mobileMenuOpen}
-            className="flex h-9 w-9 items-center justify-center rounded-control border border-[var(--landing-border-strong)] bg-[var(--landing-surface)] text-[var(--landing-ink)] transition-colors hover:bg-[var(--landing-hover-tint)] lg:hidden"
-          >
-            <Menu className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-2 lg:hidden">
+            <LandingThemeSwitch theme={landingTheme} onChange={setLandingTheme} compact />
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              aria-expanded={mobileMenuOpen}
+              className="flex h-10 w-10 items-center justify-center rounded-control border border-[var(--landing-border-strong)] bg-[var(--landing-surface)] text-[var(--landing-ink)] transition-colors hover:bg-[var(--landing-hover-tint)]"
+            >
+              <Menu className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {/* Mobile menu dialog */}
@@ -449,7 +452,7 @@ export function Landing() {
             <div
               ref={mobileMenuRef}
               tabIndex={-1}
-              className="relative z-10 flex flex-col border-b border-[var(--landing-border-strong)] bg-[var(--landing-surface)] p-4 shadow-floating focus:outline-none"
+              className="relative z-10 flex max-h-[100dvh] flex-col overflow-y-auto border-b border-[var(--landing-border-strong)] bg-[var(--landing-surface)] p-4 shadow-floating focus:outline-none"
             >
               <div className="flex items-center justify-between border-b border-[var(--landing-border)] pb-3">
                 <div className="flex items-center gap-2.5">
@@ -462,7 +465,7 @@ export function Landing() {
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Close navigation menu"
-                  className="flex h-9 w-9 items-center justify-center rounded-control border border-[var(--landing-border)] text-[var(--landing-ink-secondary)] hover:bg-[var(--landing-hover-tint)] hover:text-[var(--landing-ink)]"
+                  className="flex h-10 w-10 items-center justify-center rounded-control border border-[var(--landing-border)] text-[var(--landing-ink-secondary)] hover:bg-[var(--landing-hover-tint)] hover:text-[var(--landing-ink)]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -496,6 +499,7 @@ export function Landing() {
                   >
                     GitHub
                     <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                    <span className="sr-only"> (opens in new tab)</span>
                   </a>
                   <Link
                     to="/login"
@@ -1001,15 +1005,15 @@ export function Landing() {
                 </div>
 
                 <div className="min-w-0 border-t border-[var(--landing-border)] pt-6 lg:col-span-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-                  <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--landing-blue-text)]">
+                  <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--landing-blue-text)]">
                     REPOSITORY DOCUMENTATION
-                  </p>
+                  </h3>
                   <div className="mt-4 space-y-5">
                     {DOCUMENTATION_GROUPS.map((section) => (
                       <div key={section.group}>
-                        <p className="font-mono text-xs uppercase tracking-wider text-[var(--landing-ink-muted)]">
+                        <h4 className="font-mono text-xs uppercase tracking-wider text-[var(--landing-ink-muted)]">
                           {section.group}
-                        </p>
+                        </h4>
                         <ul className="mt-2 divide-y divide-[var(--landing-border)]">
                           {section.items.map((doc) => (
                             <li key={doc.path}>

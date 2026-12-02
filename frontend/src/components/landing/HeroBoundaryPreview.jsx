@@ -61,11 +61,11 @@ const SCENARIOS = [
 
 const TONE_BADGE = {
   allow:
-    'border-[var(--landing-allow-border)] bg-[var(--landing-allow-bg)] text-[var(--landing-allow-fg)]',
+    'border-[var(--landing-allow-border)] bg-[var(--landing-surface)] text-[var(--landing-allow-fg)]',
   deny:
-    'border-[var(--landing-deny-border)] bg-[var(--landing-deny-bg)] text-[var(--landing-deny-fg)]',
+    'border-[var(--landing-deny-border)] bg-[var(--landing-surface)] text-[var(--landing-deny-fg)]',
   warn:
-    'border-[var(--landing-warn-border)] bg-[var(--landing-warn-bg)] text-[var(--landing-warn-fg)]',
+    'border-[var(--landing-warn-border)] bg-[var(--landing-surface)] text-[var(--landing-warn-fg)]',
 };
 
 const TONE_ACCENT = {
@@ -178,7 +178,6 @@ export function HeroBoundaryPreview() {
         id={panelId}
         role="tabpanel"
         aria-labelledby={activeTabId}
-        aria-live="polite"
         className="divide-y divide-[var(--landing-border)] md:grid md:grid-cols-[1.18fr_1.16fr_1.06fr] md:divide-x md:divide-y-0"
       >
         {/* Stage 1: AI Agent */}
@@ -266,7 +265,11 @@ export function HeroBoundaryPreview() {
               <li className={`flex items-center justify-between gap-2 ${getToolStateTone('file_tool')}`}>
                 <span className="flex items-center gap-2">
                   <FileText
-                    className="h-3.5 w-3.5 shrink-0 text-[var(--landing-blue-text)]"
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      active.tool === 'file_tool'
+                        ? 'text-[var(--landing-blue-text)]'
+                        : 'text-[var(--landing-ink-muted)]'
+                    }`}
                     aria-hidden="true"
                   />
                   <span className="font-mono">file_tool</span>
@@ -284,7 +287,11 @@ export function HeroBoundaryPreview() {
               <li className={`flex items-center justify-between gap-2 ${getToolStateTone('email_tool')}`}>
                 <span className="flex items-center gap-2">
                   <Mail
-                    className="h-3.5 w-3.5 shrink-0 text-[var(--landing-violet-text)]"
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      active.tool === 'email_tool'
+                        ? 'text-[var(--landing-violet-text)]'
+                        : 'text-[var(--landing-ink-muted)]'
+                    }`}
                     aria-hidden="true"
                   />
                   <span className="font-mono">email_tool</span>

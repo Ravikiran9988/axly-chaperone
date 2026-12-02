@@ -131,7 +131,7 @@ describe('Public landing page and dashboard routing', () => {
     expect(landingRoot).toHaveAttribute('data-landing-theme', 'light');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
 
-    await user.click(screen.getByRole('button', { name: 'Dark mode' }));
+    await user.click(screen.getAllByRole('button', { name: 'Dark mode' })[0]);
     expect(landingRoot).toHaveAttribute('data-landing-theme', 'dark');
     expect(window.localStorage.getItem('axly-landing-theme')).toBe('dark');
     expect(document.documentElement.classList.contains('dark')).toBe(false);

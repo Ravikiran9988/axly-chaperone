@@ -256,14 +256,14 @@
    ========================================================================== */
 .landing-root,
 .landing-root[data-landing-theme='light'] {
-  --landing-bg: #ffffff;
-  --landing-bg-alt: #f6f8fc;
+  --landing-bg: #f8fafc;
+  --landing-bg-alt: #eff4fa;
   --landing-surface: #ffffff;
   --landing-elevated: #f1f5f9;
   --landing-inset: #f8fafc;
   --landing-bypassed-bg: #f8fafc;
-  --landing-header-bg: rgba(255, 255, 255, 0.94);
-  --landing-footer-bg: #f1f5f9;
+  --landing-header-bg: rgba(248, 250, 252, 0.94);
+  --landing-footer-bg: #eef2f7;
   --landing-overlay: rgba(15, 23, 42, 0.45);
   --landing-hover-tint: rgba(15, 23, 42, 0.05);
 
@@ -388,18 +388,23 @@
   box-shadow: var(--landing-shadow);
 }
 
-@keyframes landingSignalPulse {
-  0%,
-  100% {
-    opacity: 0.45;
-    transform: scale(0.92);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.08);
-  }
+/* Isolate root viewport overscroll and scrollbar theme while on public landing route */
+html:has(.landing-root[data-landing-theme='light']),
+body:has(.landing-root[data-landing-theme='light']) {
+  background-color: #f8fafc;
+  color-scheme: light;
 }
 
-.landing-signal-dot {
-  animation: landingSignalPulse 2.4s cubic-bezier(0.2, 0, 0, 1) infinite;
+html:has(.landing-root[data-landing-theme='dark']),
+body:has(.landing-root[data-landing-theme='dark']) {
+  background-color: #070b14;
+  color-scheme: dark;
+}
+
+html:has(.landing-root[data-landing-theme='light'])::-webkit-scrollbar-thumb {
+  background-color: rgba(15, 23, 42, 0.25);
+}
+
+html:has(.landing-root[data-landing-theme='dark'])::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.28);
 }

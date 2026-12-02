@@ -202,7 +202,7 @@ export function LifecyclePipeline() {
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={() => focusStep(Math.max(0, activeIndex - 1))}
+              onClick={() => setActiveIndex(Math.max(0, activeIndex - 1))}
               disabled={activeIndex === 0}
               className="inline-flex h-9 items-center gap-1 rounded-control border border-[var(--landing-border-strong)] bg-[var(--landing-elevated)] px-3 text-xs font-medium text-[var(--landing-ink)] transition-colors hover:bg-[var(--landing-hover-tint)] disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -211,7 +211,7 @@ export function LifecyclePipeline() {
             </button>
             <button
               type="button"
-              onClick={() => focusStep(Math.min(LIFECYCLE_STEPS.length - 1, activeIndex + 1))}
+              onClick={() => setActiveIndex(Math.min(LIFECYCLE_STEPS.length - 1, activeIndex + 1))}
               disabled={activeIndex === LIFECYCLE_STEPS.length - 1}
               className="inline-flex h-9 items-center gap-1 rounded-control border border-[var(--landing-border-strong)] bg-[var(--landing-elevated)] px-3 text-xs font-medium text-[var(--landing-ink)] transition-colors hover:bg-[var(--landing-hover-tint)] disabled:cursor-not-allowed disabled:opacity-40"
             >
