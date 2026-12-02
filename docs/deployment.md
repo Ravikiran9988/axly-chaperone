@@ -23,10 +23,19 @@ Chaperone targets stateless FastAPI backend containers + PostgreSQL 16 + Nginx-s
 
 ## Local Docker Compose Preview
 
+From PowerShell (provide `POSTGRES_PASSWORD` and `CHAPERONE_ADMIN_API_KEY` either in your PowerShell session or in `deploy/.env`):
+
 ```powershell
 cd deploy
-# Create .env with POSTGRES_PASSWORD and CHAPERONE_ADMIN_API_KEY (>= 32 chars)
+$env:POSTGRES_PASSWORD = "replace-with-a-strong-local-password"
+$env:CHAPERONE_ADMIN_API_KEY = "replace-with-a-random-secret-at-least-32-characters"
 docker compose up --build
+```
+
+- Create your first named administrator after containers start:
+
+```powershell
+docker compose exec backend python -m app.cli create-admin-user --username secadmin --role super_admin
 ```
 
 - Web console + reverse proxy (`deploy/nginx.conf`): `http://localhost:8080`

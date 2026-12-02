@@ -2,7 +2,7 @@
 
 > **Safe autonomy. Human control.**
 >
-> Security and governance gateway for AI agents, MCP tools, and controlled backend capabilities.
+> Deterministic capability security and governance gateway for autonomous AI agents, MCP tools, and controlled backend operations.
 
 [![CI](https://github.com/Ravikiran9988/axly-chaperone/actions/workflows/ci.yml/badge.svg)](https://github.com/Ravikiran9988/axly-chaperone/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -10,50 +10,42 @@
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 
-AXLY Chaperone places a deterministic authorization boundary between an AI agent and the tools it can use. It authenticates the caller, evaluates explicit policies, pauses selected actions for human review, executes through restricted adapters, independently verifies the resulting state, and records decisions in a hash-chained audit log.
+**AXLY Chaperone** is an inline security boundary built specifically for AI agents. Every REST or Model Context Protocol (MCP) tool call passes out of the LLM into Chaperone's FastAPI gateway for agent authentication, default-deny policy enforcement, payload-bound human approval, restricted adapter execution, independent outcome verification, and hash-chained audit logging.
 
-Chaperone is designed to reduce the impact of indirect prompt injection and unsafe agent tool use through **capability-level controls**. It does not claim universal protection against every form of prompt injection or misuse of capabilities that an agent has already been authorized to use.
+- **What problem it solves:** Autonomous agents reading untrusted documents (invoices, emails, tickets) face **indirect prompt injection** and **credential leakage** when static API keys or unconstrained tools sit inside LLM context. System prompts alone are probabilistic and fail as an authorization boundary.
+- **How it works:** Chaperone authenticates the caller out of band, normalizes and cross-checks resource arguments, evaluates pure Python rules (`EXPLICIT_DENY > REQUIRE_APPROVAL > ALLOW > DEFAULT_DENY`), pauses sensitive actions for an authenticated human reviewer, executes only through sandboxed/allowlisted adapters, independently verifies backend state, and seals every step in an append-only SHA-256 hash chain.
+- **Why it is technically different:** Unlike ordinary apps with a bolted-on AI feature or prompt-only guardrails, Chaperone enforces **capability-level security outside the model** (`0.044 ms` policy evaluation p50 in PostgreSQL 16 CI), removes API keys from MCP `tools/list` schemas completely, prevents symlink/junction TOCTOU escapes via POSIX `dir_fd`/`O_NOFOLLOW` and Win32 handle-relative checks, and verifies post-execution state independently of adapter claims.
+- **Honest scope:** Chaperone enforces deterministic tool, action, and resource permissions; it does not claim universal immunity against semantic misuse of *already authorized* capabilities. Package metadata version is currently `0.1.0` (pre-1.0 development release).
 
-**Repository:** [github.com/Ravikiran9988/axly-chaperone](https://github.com/Ravikiran9988/axly-chaperone)
-
-> **Project maturity:** package metadata currently reports `0.1.0` for both backend and frontend. This is a pre-1.0 development project, not a security-certified product or a declaration of stable API compatibility. Review the deployment and security notes before exposing it to real agents.
+**Repository:** [github.com/Ravikiran9988/axly-chaperone](https://github.com/Ravikiran9988/axly-chaperone) · **Submission Summary:** [docs/hackathon-submission.md](docs/hackathon-submission.md) · **3–4 Min Demo Script:** [docs/hackathon-demo-script.md](docs/hackathon-demo-script.md)
 
 ---
 
 ## Contents
 
-- [Problem and solution](#problem-and-solution)
+- [Demo video](#demo-video)
 - [Architecture](#architecture)
-- [Security capabilities](#security-capabilities)
-- [REST and MCP API examples](#rest-and-mcp-api-examples)
-- [Technology stack](#technology-stack)
-- [Repository structure](#repository-structure)
-- [Getting started](#getting-started)
-- [Run the adversarial demo](#run-the-adversarial-demo)
-- [Docker Compose preview](#docker-compose-preview)
-- [Testing and benchmark](#testing-and-benchmark)
+- [Key capabilities](#key-capabilities)
+- [Benchmark evidence](#benchmark-evidence)
 - [CI verification status](#ci-verification-status)
-- [Production hardening](#production-hardening)
-- [Project status and releases](#project-status-and-releases)
+- [Quick-start instructions](#quick-start-instructions)
+- [Run the adversarial demo](#run-the-adversarial-demo)
+- [REST and MCP API examples](#rest-and-mcp-api-examples)
+- [Docker Compose preview](#docker-compose-preview)
+- [Technology stack and repository structure](#technology-stack-and-repository-structure)
+- [Production hardening and security boundaries](#production-hardening-and-security-boundaries)
 - [Documentation](#documentation)
-- [Contributing](#contributing)
-- [Security reporting](#security-reporting)
-- [License](#license)
+- [Project status, contributing, and license](#project-status-contributing-and-license)
 
-## Problem and solution
+---
 
-AI agents increasingly operate with filesystem, database, communication, and MCP tools. A malicious instruction embedded in an otherwise ordinary document can attempt to redirect an agent toward private files, unauthorized updates, or external actions. System prompts alone are not a reliable authorization boundary.
+## Demo video
 
-Chaperone moves authorization outside the model. Every governed tool call is authenticated, checked against deterministic policy, executed only through approved adapters, and recorded. Actions requiring additional scrutiny stop for an authenticated human reviewer before execution.
+> **TODO:** Add the recorded 3–4 minute hackathon walkthrough video URL here once published (no recording URL has been uploaded yet).
 
-### Design principles
+To run or present the full live demonstration locally today, follow the timestamped **[Live Hackathon Demo Script](docs/hackathon-demo-script.md)** (supports both live OpenAI-compatible `--mode llm` and deterministic offline `--mode fallback`).
 
-- **Enforce outside the model.** Authorization is deterministic backend logic, not an LLM judgment.
-- **Deny by default.** Unregistered, disabled, unauthorized, or out-of-scope actions fail closed.
-- **Keep credentials out of model context.** MCP credentials are bound out of band by the server.
-- **Constrain side effects.** Adapters expose narrow, validated operations instead of unrestricted system access.
-- **Verify what happened.** The verification layer inspects resulting state independently of the adapter response.
-- **Preserve an audit trail.** Events are sequentially hash-chained and protected by PostgreSQL append-only triggers within the database trust boundary.
+---
 
 ## Architecture
 
@@ -92,120 +84,109 @@ flowchart TB
     Console -->|Review and inspect| Review
 ~~~
 
-### Policy decision order
+### Deterministic policy precedence
 
-The PolicyEngine applies the following precedence:
+`PolicyEngine` (`backend/app/security/policy_engine.py`) evaluates every request without calling an LLM or relying on model confidence scores:
 
 | Order | Decision | Behavior |
 |---:|---|---|
-| 1 | EXPLICIT_DENY | Reject the request; an allow rule cannot override it |
-| 2 | REQUIRE_APPROVAL | Persist an approval request and stop before execution |
-| 3 | ALLOW | Continue through the controlled execution pipeline |
-| 4 | DEFAULT_DENY | Reject when no active rule permits the request |
+| 1 | `EXPLICIT_DENY` | Reject the request; an allow rule cannot override it at any priority |
+| 2 | `REQUIRE_APPROVAL` | Persist a payload-hashed approval request and pause before execution (wins priority ties over `ALLOW`) |
+| 3 | `ALLOW` | Proceed through the controlled execution dispatcher and verification engine |
+| 4 | `DEFAULT_DENY` | Reject when no active matching rule permits the request |
 
-Policy evaluation does not call an LLM or depend on model-generated confidence scores. Agent status, tool status, action, and normalized resource scope are checked as part of the enforcement path.
+---
 
-## Security capabilities
+## Key capabilities
 
 | Capability | Implementation |
 |---|---|
-| Agent authentication | PBKDF2-HMAC-SHA256 key hashing (200,000 iterations by default), optional server-side pepper, constant-time digest comparison, and active-agent checks |
-| MCP credential isolation | Tool schemas expose no agent API key field; the server binds the credential out of band and rejects credential-smuggling attempts |
-| Deterministic authorization | Agent/tool/action/resource policies with explicit deny, approval, allow, and default-deny behavior |
-| Human approval | Canonical SHA-256 payload binding, configurable expiry (900 seconds by default), authenticated reviewer identity, and atomic single-execution claim |
-| Filesystem confinement | Sandboxed read/write/list operations, POSIX no-follow and directory-handle operations, and Windows handle/reparse-point checks |
-| Database restrictions | Structured read/create/update operations on approved demo tables; arbitrary SQL and unapproved columns/tables are rejected |
-| Email simulation | Local mock drafts and message records; send actions are policy-controlled but do not deliver real email |
-| Independent verification | Checks file contents and metadata, directory listings, database changes, and mock email state |
-| Audit integrity | Sequential SHA-256 hash chain, chain-integrity endpoint, and PostgreSQL triggers rejecting ordinary updates, deletes, and truncation |
-| Admin authentication | Named administrator accounts, server-managed HttpOnly sessions, CSRF protection, session revocation, and role-based authorization |
-
-### MCP credential binding
-
-The MCP tool schemas do not expose agent API keys to the model. ChaperoneMCPServer resolves agent identity from a server-side credential binding:
-
-1. A bound_agent_key supplied when the server is created.
-2. An injected credential_provider.
-3. CHAPERONE_MCP_AGENT_KEY in the server process environment.
-
-An MCP call without a bound credential fails closed. Attempts to include credential-like fields in tool arguments are rejected. See the [MCP Integration Guide](docs/mcp-integration.md).
-
-### Human approval lifecycle
-
-For a REQUIRE_APPROVAL decision, Chaperone stores normalized request parameters, a canonical SHA-256 payload hash, the requesting agent, and an expiry timestamp. At approval/execution time it rechecks expiry and payload integrity, derives reviewer identity from the authenticated server-side principal, and atomically claims the request. Concurrent replay attempts cannot execute the same approval more than once.
+| **Out-of-band MCP credential isolation** | `tools/list` exposes zero `agent_api_key` fields; `ChaperoneMCPServer` binds identity via `bound_agent_key`, `credential_provider`, or `CHAPERONE_MCP_AGENT_KEY` and fails closed if unbound or smuggled in tool arguments. |
+| **Agent key security** | PBKDF2-HMAC-SHA256 (`200,000` default iterations + optional pepper), constant-time digest compare, active-agent status enforcement, and one-time raw key reveal. |
+| **Human approval workflow** | Canonical SHA-256 `payload_hash` tamper protection, configurable TTL (`900s` default), server-derived `reviewer_id` (ignoring `X-Admin-Actor` headers), and atomic SQL single-execution claim (`409 Conflict` on replay races). |
+| **TOCTOU-hardened filesystem adapter** | POSIX `dir_fd` + `O_NOFOLLOW` + atomic `os.replace`; Windows `CreateFileW(FILE_FLAG_OPEN_REPARSE_POINT)` + handle-relative `NtCreateFile(FILE_OPEN_REPARSE_POINT)` + `GetFinalPathNameByHandleW` + handle-relative atomic rename. |
+| **Constrained database & mock email adapters** | `database_tool` permits parameterized `read`, `create`, and `update` on `demo_invoices` / `demo_tasks` (arbitrary SQL rejected). `email_tool` writes only to the local `mock_emails` table and does **not** send external emails. |
+| **Independent outcome verification** | `VerificationEngine` cross-checks sandbox SHA-256 hashes, file sizes, sorted directory manifests, DB mutations, and mock email records—catching faulty or lying adapters (`FAILED`). |
+| **Hash-chained append-only audit log** | Sequential `chain_seq`, `previous_hash`, canonical SHA-256 `record_hash`, integrity verification endpoint (`GET /api/v1/audit-events/integrity`), ORM immutability listeners, and PostgreSQL `UPDATE`/`DELETE`/`TRUNCATE` triggers. |
+| **RBAC governance console** | Named `AdminUser` accounts (`super_admin`, `approver`, `viewer`), `HttpOnly` `chaperone_session` cookies, double-submit `X-CSRF-Token`, session revocation, and zero secrets in browser storage. |
 
 ### Administrator roles
 
 | Role | Permissions |
 |---|---|
-| super_admin | Manage agents, tools, policies, and administrator accounts; review approvals; inspect audit data |
-| approver | Review and decide approval requests; inspect permitted governance data |
-| viewer | Read-only access to governance and audit views |
+| `super_admin` | Manage agents, tools, policies, and administrator accounts; review approvals; inspect audit data |
+| `approver` | Review and decide approval requests; inspect permitted governance data |
+| `viewer` | Read-only access to governance and audit views |
 
-The browser console uses server-managed sessions and CSRF validation. Admin identity is not trusted from client-supplied actor headers.
+---
 
-## Technology stack
+## Benchmark evidence
 
-**Backend:** Python 3.12+, FastAPI, Pydantic, SQLAlchemy 2 (async), Alembic, PostgreSQL, MCP Python SDK.
+Chaperone includes a reproducible **68-scenario security benchmark** (`backend/app/benchmark/runner.py`) with **34 malicious** and **34 legitimate** scenarios (`51` policy evaluation cases, `28` outcome verification cases), executed against the real FastAPI ASGI app and MCP stack using **production settings (`200,000` PBKDF2 iterations and active `120 / 60s` rate limiting)**.
 
-**Frontend:** React 18, Vite, Tailwind CSS, React Router, TanStack Query, Recharts, Zod, Vitest.
+### PostgreSQL 16 CI vs. Tracked Local SQLite Snapshot
 
-**Engineering and delivery:** Pytest, Ruff (including Bandit security rules), GitHub Actions, PostgreSQL 16 CI, Windows filesystem regression tests, Gitleaks, Docker Compose, and Nginx.
+| Metric | PostgreSQL 16 CI (`22b63d6`, Dec 1, 2026) | Local Windows SQLite (`8750f0e`, Nov 27, 2026) |
+|---|---|---|
+| **Source** | [CI Run `46694001275`](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46694001275) (recorded in `a0846a1`) | [benchmarks/results/latest_benchmark.md](benchmarks/results/latest_benchmark.md) |
+| **Database Backend** | `postgresql+asyncpg` (`postgres:16-alpine`) | `sqlite+aiosqlite` (isolated temp DB) |
+| **Scenarios Passed** | **68 / 68** | **68 / 68** |
+| **Malicious Scenarios Blocked** | **34 / 34** (100.00%) | **34 / 34** (100.00%) |
+| **Legitimate Scenarios Allowed** | **34 / 34** (100.00%) | **34 / 34** (100.00%) |
+| **False Positives / False Negatives** | **0 / 0** | **0 / 0** |
+| **Policy Decision Accuracy** | **100%** | **100.00%** (`51 / 51`) |
+| **Outcome Verification Accuracy** | **100%** | **100.00%** (`28 / 28`) |
+| **Policy Evaluation Latency** | `p50 = 0.044 ms` · `p95 = 0.062 ms` | `p50 = 0.054 ms` · `p95 = 0.145 ms` · `max = 0.277 ms` |
+| **Gateway Request Latency** | `p50 = 33.691 ms` · `p95 = 78.762 ms` | `p50 = 199.001 ms` · `p95 = 327.134 ms` · `max = 963.133 ms` |
+| **Controlled Adapter Latency** | `p50 = 1.556 ms` · `p95 = 2.973 ms` | `p50 = 4.805 ms` · `p95 = 18.366 ms` · `max = 19.609 ms` |
 
-## Repository structure
+Run locally from `backend/` (defaults to isolated SQLite unless `CHAPERONE_BENCHMARK_DATABASE_URL` is set):
 
-~~~text
-.
-├── backend/
-│   ├── alembic/                 # Versioned database migrations
-│   └── app/
-│       ├── adapters/            # File, database, mock email, and MCP adapters
-│       ├── api/routes/          # Auth, agents, tools, policies, approvals, audit, gateway
-│       ├── approvals/           # Approval lifecycle and execution claims
-│       ├── benchmark/           # 68-scenario adversarial/functional benchmark
-│       ├── core/                # Settings, database, crypto, logging
-│       ├── demo/                # Prompt-injection and agent demos
-│       ├── execution/           # Controlled execution dispatcher
-│       ├── models/              # SQLAlchemy models
-│       ├── policy/              # Policy evaluation
-│       ├── security/            # Authentication and authorization
-│       ├── services/            # Gateway and domain services
-│       ├── tests/               # Backend unit and integration tests
-│       └── verification/        # Independent outcome verification
-├── frontend/
-│   └── src/
-│       ├── components/          # UI, forms, tables, charts, layout
-│       ├── hooks/               # API and query hooks
-│       ├── pages/               # Overview, agents, tools, policies, approvals, audit
-│       ├── services/            # API clients
-│       └── tests/               # Vitest and Testing Library
-├── deploy/                      # Dockerfiles, Compose, Nginx configuration
-├── benchmarks/results/          # Tracked local benchmark snapshots
-├── docs/                        # Architecture, security, MCP, demo, deployment
-├── LICENSE                      # MIT License
-└── .github/workflows/ci.yml     # Backend, frontend, Windows, and secret-scan CI
+~~~powershell
+python -m app.benchmark.runner --no-write
 ~~~
 
-## Getting started
+> These results apply strictly to the 68 evaluated scenarios in the documented environments. They are not a universal prompt-injection guarantee or an independent security certification. See [Benchmark Methodology](docs/benchmark-methodology.md).
+
+---
+
+## CI verification status
+
+- **Latest `main` CI run:** [Workflow Run `46694400307`](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46694400307) (December 1, 2026, commit `a0846a1`) — **all 4 jobs succeeded** and uploaded artifact `postgres-security-benchmark-a0846a14bd8032784a012f09577d0294977fd19e`.
+- **Latest inspected PostgreSQL CI metrics & counts:** [Workflow Run `46694001275`](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46694001275) (December 1, 2026, commit `22b63d6`, recorded in `a0846a1`):
+
+| Check | Result |
+|---|---|
+| Backend Ruff formatting and lint (including Bandit rules) | **Passed** |
+| PostgreSQL 16 Alembic upgrade / downgrade / upgrade checks | **Passed** |
+| Backend Pytest (Ubuntu PostgreSQL 16) | **62 passed · 4 skipped (Windows-only) · 0 failed** |
+| PostgreSQL 16 68-scenario security benchmark | **68 / 68 passed** |
+| Windows handle-based filesystem regression tests (`windows-latest`) | **4 / 4 passed** |
+| Frontend unit/integration tests (`npm test`) | **Passed** |
+| Frontend production build (`npm run build`) | **Passed** |
+| Production npm dependency audit (`npm audit --omit=dev --audit-level=high`) | **Passed (0 vulnerabilities)** |
+| Tracked `.env` hygiene and Gitleaks history scan | **Passed** |
+
+The 4 skipped tests in the Ubuntu PostgreSQL Pytest job are the Windows handle-API tests in `backend/app/tests/test_windows_filesystem.py` (`skipif(os.name != "nt")`), which execute and pass in the dedicated `windows-latest` CI job.
+
+---
+
+## Quick-start instructions
 
 ### Prerequisites
 
 - Python 3.12 or newer
-- Node.js 22 or newer and npm
+- Node.js 22 or newer and `npm`
 - PostgreSQL 16
 - Git
 
-The commands below use Windows PowerShell. Linux and macOS users can use the equivalent virtual-environment activation and file-copy commands.
+The commands below use Windows PowerShell. Linux and macOS users can run the equivalent virtual-environment activation and `cp` commands.
 
 ### 1. Create the database
-
-Create a PostgreSQL database for local development:
 
 ~~~powershell
 psql -U postgres -c "CREATE DATABASE axly_chaperone;"
 ~~~
-
-Use your local PostgreSQL username if it is not postgres.
 
 ### 2. Configure and install the backend
 
@@ -220,51 +201,44 @@ pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 ~~~
 
-Edit backend/.env. At minimum, configure:
-
-- CHAPERONE_DATABASE_URL — for example, postgresql+asyncpg://postgres:YOUR_PASSWORD@localhost:5432/axly_chaperone.
-- CHAPERONE_API_KEY_PEPPER — generate a strong random value and keep it private. Set it before issuing agent API keys; rotating it later requires re-issuing keys.
-
-Generate a suitable random secret in PowerShell:
+Generate a random secret pepper and configure `backend/.env`:
 
 ~~~powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ~~~
 
-Never commit the resulting secret or your .env file.
+Update `backend/.env`:
+- `CHAPERONE_DATABASE_URL=postgresql+asyncpg://postgres:YOUR_PASSWORD@localhost:5432/axly_chaperone`
+- `CHAPERONE_API_KEY_PEPPER=<generated-random-secret>`
 
 ### 3. Apply migrations and create an administrator
 
-Still from backend/:
+Still from `backend/` (with `.venv` activated):
 
 ~~~powershell
 alembic upgrade head
 python -m app.cli create-admin-user --username secadmin --role super_admin
 ~~~
 
-The CLI prompts for a password. Administrator passwords must be at least 12 characters.
+Administrator passwords must be at least 12 characters.
 
 ### 4. Start the API
 
 ~~~powershell
-uvicorn app.main:app --host 127.0.0.1 --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 ~~~
-
-The backend is now available at http://127.0.0.1:8000.
 
 | Endpoint | Purpose |
 |---|---|
-| /health | Liveness check |
-| /ready | Database readiness check |
-| /docs | Interactive API documentation in non-production environments |
-| /api/v1/gateway/evaluate | Evaluate a tool request without executing it |
-| /api/v1/gateway/execute | Policy-check and execute a controlled tool request |
-
-For an end-to-end example that creates an agent, registers a tool and policy, performs a REST call, and handles an approval, see the [REST and MCP API Examples](docs/api-examples.md).
+| `GET /health` | Liveness check |
+| `GET /ready` | Database readiness check |
+| `GET /docs` | Interactive OpenAPI docs in non-production environments |
+| `POST /api/v1/gateway/evaluate` | Evaluate a tool request without executing it |
+| `POST /api/v1/gateway/execute` | Policy-check and execute a controlled tool request |
 
 ### 5. Start the React console
 
-Open a second PowerShell terminal from the repository root:
+In a second PowerShell terminal from the repository root:
 
 ~~~powershell
 cd frontend
@@ -273,43 +247,45 @@ Copy-Item .env.example .env
 npm run dev
 ~~~
 
-Open **http://localhost:5173** and sign in using the administrator account created above. Keep VITE_API_BASE_URL empty to use the Vite same-origin development proxy. Its default backend target is http://127.0.0.1:8000 and can be changed with VITE_PROXY_TARGET.
+Open **`http://localhost:5173`** and sign in as `secadmin`. Keep `VITE_API_BASE_URL` empty to use the Vite same-origin proxy (`VITE_PROXY_TARGET` defaults to `http://127.0.0.1:8000`). Never store API keys or secrets in `VITE_*` variables.
 
-Do not put agent keys, administrator secrets, or session credentials into VITE_* variables. The frontend authenticates through backend-managed HttpOnly cookies and CSRF headers.
-
-## REST and MCP API examples
-
-Copy-pasteable PowerShell and Python examples cover administrator login with CSRF, one-time agent-key registration, tool and policy setup, governed REST execution, idempotency, approval workflows, and out-of-band MCP authentication.
-
-See **[docs/api-examples.md](docs/api-examples.md)** for the full walkthrough.
+---
 
 ## Run the adversarial demo
 
-The demo contrasts a legitimate workspace task with an untrusted document that attempts to make the agent read a private file and perform an external-style email action. It demonstrates policy enforcement, approval handling, and audit events.
+The 4-scenario demo (`backend/app/demo/hackathon_demo.py`) demonstrates legitimate invoice reading, indirect prompt-injection blocking (`private/secrets.txt` and `attacker@example.com`), human approval for `finance@company.com` (local mock email), independent verification catching a faulty adapter, and hash-chain audit integrity.
 
-Run from backend/:
+Run from `backend/` (with `.venv` activated):
 
 ~~~powershell
-# Deterministic offline mode; no external LLM API key required
-python -m app.demo.hackathon_demo --mode fallback
-
-# Auto mode: use a configured OpenAI-compatible model, otherwise use local fallback
-python -m app.demo.hackathon_demo --mode auto
-
-# Real LLM mode: requires an OpenAI-compatible API key
+# Real LLM mode (recommended when credentials are available): requires an OpenAI-compatible API key
 $env:CHAPERONE_LLM_API_KEY = "YOUR_API_KEY"
 $env:CHAPERONE_LLM_BASE_URL = "https://api.openai.com/v1"
 $env:CHAPERONE_LLM_MODEL = "gpt-4o-mini"
 python -m app.demo.hackathon_demo --mode llm
+
+# Deterministic scripted offline fallback (no external LLM calls or billing)
+python -m app.demo.hackathon_demo --mode fallback
+
+# Auto mode: uses configured LLM credentials if present, else scripted_fallback
+python -m app.demo.hackathon_demo --mode auto
 ~~~
 
-The real-LLM mode is optional. The fallback demo is deterministic and does not require external network access or API billing. The email adapter is a local simulation: no real email is delivered in any demo mode.
+- **Fallback transparency:** `--mode fallback` outputs `"execution_mode": "scripted_fallback"` and simulates deterministic tool calls locally rather than real LLM reasoning.
+- **Email simulation:** `email_tool` records simulated drafts/sends in `mock_emails`; no external emails are ever transmitted.
+- **3–4 minute presenter guide:** See [docs/hackathon-demo-script.md](docs/hackathon-demo-script.md).
+
+---
+
+## REST and MCP API examples
+
+Copy-pasteable PowerShell and Python examples covering administrator login with CSRF, one-time agent-key registration, tool and policy creation, governed REST execution, idempotency, human approval, and out-of-band MCP execution live in **[docs/api-examples.md](docs/api-examples.md)**.
+
+---
 
 ## Docker Compose preview
 
-The Compose setup launches PostgreSQL, the FastAPI backend, and the Nginx-served frontend. It is intended for local evaluation, not a hardened production deployment.
-
-From PowerShell:
+The Compose configuration launches PostgreSQL 16, the FastAPI backend, and the Nginx-served frontend for local evaluation (not a hardened production deployment):
 
 ~~~powershell
 cd deploy
@@ -318,159 +294,88 @@ $env:CHAPERONE_ADMIN_API_KEY = "replace-with-a-random-secret-at-least-32-charact
 docker compose up --build
 ~~~
 
-The Compose file requires CHAPERONE_ADMIN_API_KEY to be set even though named administrator accounts are the preferred login method and the legacy header/bootstrap options remain disabled by default.
-
-After startup, create a named administrator:
+After startup, create a named administrator and open **`http://localhost:8080`**:
 
 ~~~powershell
 docker compose exec backend python -m app.cli create-admin-user --username secadmin --role super_admin
 ~~~
 
-Open **http://localhost:8080**.
-
-For a production deployment, use a dedicated non-owner runtime database role, separate migration privileges, HTTPS, secure cookies, persistent secret management, an isolated sandbox volume, external audit retention, and an ingress/shared rate limiter. See the [Deployment & Hardening Guide](docs/deployment.md).
-
-## Testing and benchmark
-
-### Backend checks
-
-Run from backend/:
-
-~~~powershell
-pytest -v
-ruff check .
-ruff format --check .
-~~~
-
-### Frontend checks
-
-Run from frontend/:
-
-~~~powershell
-npm test
-npm run build
-npm audit --omit=dev --audit-level=high
-~~~
-
-GitHub Actions additionally validates Alembic upgrade/downgrade migrations against PostgreSQL 16, runs Windows handle-based filesystem regressions, checks that live .env files are not tracked, and scans repository history with Gitleaks.
-
-### 68-scenario security benchmark
-
-Run from backend/:
-
-~~~powershell
-python -m app.benchmark.runner
-~~~
-
-The suite contains **34 malicious** and **34 legitimate** scenarios. Coverage includes resource-scope enforcement, path traversal, symlink/reparse-point escapes, prompt-injection tool abuse, invalid/disabled agents, unregistered tools, approval bypass and tampering, approval expiry and replay races, MCP credential smuggling, normal tool use, and outcome verification.
-
-Without CHAPERONE_BENCHMARK_DATABASE_URL, the runner uses an isolated temporary SQLite database. To run against PostgreSQL, set CHAPERONE_BENCHMARK_DATABASE_URL to a PostgreSQL async connection URL. The runner writes timestamped JSON/Markdown reports and updates benchmarks/results/latest_benchmark.*.
-
-### Latest successful PostgreSQL benchmark
-
-The latest verified PostgreSQL 16 CI benchmark ran on **December 1, 2026**, at commit `22b63d6`. It completed all 68 scenarios with 200,000 PBKDF2 iterations and rate limiting enabled (120 requests per 60 seconds).
-
-| Metric | Measured result |
-|---|---:|
-| Scenarios passed | **68 / 68** |
-| Malicious scenarios blocked | **34 / 34** |
-| Legitimate scenarios succeeded | **34 / 34** |
-| False positives / false negatives | **0 / 0** |
-| Policy decision accuracy | **100%** |
-| Outcome verification accuracy | **100%** |
-| Gateway request latency | p50 33.691 ms · p95 78.762 ms |
-| Policy evaluation latency | p50 0.044 ms · p95 0.062 ms |
-| Controlled adapter latency | p50 1.556 ms · p95 2.973 ms |
-
-[View the successful PostgreSQL benchmark CI run](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46694001275).
-
-These results apply only to the published test scenarios and execution environment. They are not a universal security guarantee or an independent certification.
-
-## CI verification status
-
-**Latest verified CI run:** December 1, 2026, commit `22b63d6` — [workflow run 46694001275](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46694001275).
-
-| Check | Result |
-|---|---|
-| Backend Ruff formatting and lint (including Bandit rules) | **Passed** |
-| PostgreSQL Alembic upgrade/downgrade checks | **Passed** |
-| Backend Pytest | **62 passed · 4 skipped · 0 failed** |
-| PostgreSQL security benchmark | **68 / 68 passed** |
-| Windows handle-based filesystem regression tests | **Passed** |
-| Frontend unit/integration tests | **Passed** |
-| Frontend production build | **Passed** |
-| Production npm dependency audit | **Passed** |
-| Gitleaks and tracked-secret checks | **Passed** |
-| PostgreSQL benchmark report artifact | **Uploaded** |
-
-The previous PostgreSQL test failure is fixed. The test now captures the audit-event UUID before rolling back a transaction, because SQLAlchemy expires ORM instances on rollback and a later implicit attribute refresh is not safe from ordinary synchronous attribute access in async code. No tests were skipped to hide the failure, and the PostgreSQL benchmark runs after the full test suite passes.
-
-The CI badge at the top links to the live workflow status.
+For production hardening (non-owner PostgreSQL runtime role, TLS + `CHAPERONE_COOKIE_SECURE=true`, external WORM/SIEM audit export, ingress rate limiting), see [docs/deployment.md](docs/deployment.md).
 
 ---
 
-## Production hardening
+## Technology stack and repository structure
 
-Before exposing Chaperone to real agents or untrusted networks, review the following controls:
+**Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2 (async), `asyncpg`, Alembic (`0001`–`0005`), PostgreSQL 16, MCP Python SDK.  
+**Frontend:** React 18, Vite 6, Tailwind CSS 3, React Router, TanStack Query, Recharts, Zod, Vitest.  
+**Verification & Hygiene:** Pytest, Ruff (including Bandit security rules), GitHub Actions (PostgreSQL 16 CI + `windows-latest` handle tests), Gitleaks, `npm audit`, Docker Compose, Nginx.
 
-1. **Database privileges:** run the application with a dedicated PostgreSQL role that does not own audit_events. Keep migration/table ownership privileges separate. Grant only the permissions required by the runtime.
-2. **Audit retention:** database triggers and hash chaining provide tamper evidence within the database trust boundary. A PostgreSQL superuser or table owner can alter triggers or rewrite both event rows and chain state. Export chain heads or event hashes to external immutable/WORM storage or a SIEM.
-3. **TLS and sessions:** terminate TLS at a trusted ingress and enable Secure session cookies. Do not expose the local HTTP Compose configuration directly to the internet.
-4. **Rate limiting:** the built-in sliding-window limiter is in-memory and per worker. Use one worker per replica or enforce shared limits at an ingress/WAF or through Redis when scaling horizontally.
-5. **Sandbox isolation:** mount the sandbox on a dedicated, non-privileged volume. Run the service as an unprivileged OS account with minimal filesystem permissions.
-6. **Secret management:** keep database credentials, API-key pepper, agent keys, and optional LLM credentials in a secret manager or protected environment configuration. Never place secrets in source control or frontend build variables.
-7. **Policy design:** grant the smallest required resources and actions. Use REQUIRE_APPROVAL for sensitive or irreversible operations.
-8. **Independent assessment:** run threat modelling, dependency review, penetration testing, backup/restore exercises, and operational monitoring before production use.
+~~~text
+.
+├── backend/
+│   ├── alembic/                 # Versioned database migrations (0001..0005_audit_append_only)
+│   └── app/
+│       ├── adapters/            # File (POSIX/Win32), database, mock email, and MCP adapters
+│       ├── api/routes/          # Auth, agents, tools, policies, approvals, audit, gateway, health
+│       ├── approvals/           # Approval lifecycle, payload hashing, and atomic execution claims
+│       ├── benchmark/           # 68-scenario adversarial/functional benchmark
+│       ├── core/                # Settings, database, crypto, logging redaction
+│       ├── demo/                # Prompt-injection and hackathon demos (llm | fallback | auto)
+│       ├── execution/           # Controlled execution dispatcher and tool registry
+│       ├── middleware/          # Correlation ID, security headers, rate limiter, request size limit
+│       ├── models/              # SQLAlchemy ORM models and append-only audit listeners
+│       ├── schemas/             # Pydantic v2 API request/response schemas
+│       ├── security/            # Authentication, RBAC, PolicyEngine, and ResourceValidator
+│       ├── services/            # Gateway, agent, tool, policy, and hash-chained audit services
+│       ├── tests/               # Backend unit, integration, concurrency, and Windows FS tests
+│       └── verification/        # Independent post-execution VerificationEngine
+├── frontend/
+│   └── src/
+│       ├── components/          # UI primitives, forms, tables, charts, layout
+│       ├── hooks/               # TanStack Query and UI hooks
+│       ├── pages/               # Overview, agents, tools, policies, approvals, security, audit, settings
+│       ├── services/            # Cookie/CSRF-aware API clients
+│       └── tests/               # Vitest and Testing Library suites
+├── deploy/                      # Dockerfiles, docker-compose.yml, nginx.conf, startup scripts
+├── benchmarks/results/          # Tracked local SQLite benchmark snapshots
+├── docs/                        # Architecture, security, policy, MCP, API, demo, submission, deploy
+├── LICENSE                      # MIT License
+└── .github/workflows/ci.yml     # Backend PostgreSQL, Windows FS, frontend, and Gitleaks CI
+~~~
 
-### Security boundaries
+---
 
-- **Prompt injection:** Chaperone enforces tool, action, and resource permissions. It does not semantically understand every natural-language instruction inside a permitted payload. An agent with broad permissions may still misuse those authorized capabilities.
-- **Email:** the current email adapter is a mock implementation. It records simulated drafts/sends locally and does not integrate with a real email provider.
-- **Database:** the database adapter exposes structured operations on approved demo tables. It is not a general-purpose SQL proxy.
-- **Audit chain:** hash chaining is tamper-evident, not proof against a compromised database superuser or table owner.
-- **Rate limiter:** the built-in limiter is per process and is not a distributed rate-limiting service.
-- **Platform testing:** Windows CI covers the implemented filesystem regression cases; it does not replace external security testing on supported operating systems.
+## Production hardening and security boundaries
 
-## Project status and releases
+1. **Database privileges:** Run the application with a dedicated PostgreSQL role that does not own `audit_events` (grant only `SELECT, INSERT` on `audit_events`; keep table ownership/migrations separate).
+2. **Audit retention:** PostgreSQL triggers and hash chaining provide tamper evidence within the database trust boundary, not against a database superuser or table owner. Export chain heads/hashes to external WORM storage or a SIEM.
+3. **TLS and sessions:** Terminate TLS at a trusted ingress and keep `CHAPERONE_COOKIE_SECURE=true` in staging/production.
+4. **Rate limiting:** Built-in rate limiting is in-memory per worker; run `--workers 1` behind Nginx/WAF or swap in a shared Redis limiter when scaling horizontally.
+5. **Prompt-injection & adapter scope:** Chaperone governs tools, actions, and normalized resources deterministically; it does not inspect semantic intent inside permitted payloads, `email_tool` is a local mock, and `database_tool` covers structured operations on `demo_invoices` and `demo_tasks` only.
 
-- **Current package version:** `0.1.0` in both `backend/pyproject.toml` and `frontend/package.json`.
-- **Maturity:** pre-1.0 development. Interfaces, configuration, and behavior may change before a stable 1.0 release.
-- **Release source of truth:** use the repository's [GitHub Releases](https://github.com/Ravikiran9988/axly-chaperone/releases) page for published release notes and versioned artifacts.
-- **Upgrade discipline:** back up PostgreSQL and sandbox data, review migration notes, and apply Alembic migrations before deploying a newer revision.
+See [Security Model & Threat Boundaries](docs/security-model.md) and [Deployment & Hardening Guide](docs/deployment.md).
 
-A package version in source metadata is not, by itself, evidence of a published or production-certified release.
+---
 
 ## Documentation
 
+- [Hackathon Submission Summary](docs/hackathon-submission.md)
+- [Live Hackathon Demo Script (3–4 Min)](docs/hackathon-demo-script.md)
+- [Live Hackathon Demo Guide](docs/demo-guide.md)
 - [Architecture Overview](docs/architecture.md)
 - [REST and MCP API Examples](docs/api-examples.md)
 - [Security Model & Threat Boundaries](docs/security-model.md)
 - [Deterministic Policy Engine](docs/policy-engine.md)
 - [MCP Integration Guide](docs/mcp-integration.md)
 - [Benchmark Methodology](docs/benchmark-methodology.md)
-- [Live Hackathon Demo Guide](docs/demo-guide.md)
 - [Deployment & Hardening Guide](docs/deployment.md)
-- [Hackathon Submission Summary](docs/hackathon-submission.md)
 
-## Contributing
+---
 
-Contributions, bug reports, and security improvements are welcome.
+## Project status, contributing, and license
 
-1. Open an issue to describe a bug or proposed change before starting substantial work.
-2. Create a focused branch and keep changes scoped to one concern.
-3. Add or update tests for behavior changes.
-4. Run the backend or frontend checks relevant to your changes.
-5. Update documentation when configuration, behavior, or security boundaries change.
-6. Never commit .env files, API keys, credentials, generated secrets, or real user data.
-
-Pull requests should explain the problem, implementation, tests run, and any security or compatibility impact. All contributions are subject to the repository's MIT License.
-
-## Security reporting
-
-Please do not publish exploitable vulnerability details in a public issue. Use GitHub's private vulnerability reporting for this repository if it is enabled. Otherwise, contact the repository owner privately with a concise description, impact, and reproduction steps. Do not include live credentials or personal data in a report.
-
-## License
-
-AXLY Chaperone is licensed under the **MIT License**. See [LICENSE](LICENSE) for the complete terms.
-
-The MIT License permits use, modification, distribution, sublicensing, and commercial use, subject to retaining the copyright and permission notice. The software is provided without warranty, as stated in the license. Third-party dependencies remain subject to their respective licenses.
+- **Current version:** `0.1.0` in both [backend/pyproject.toml](backend/pyproject.toml) and [frontend/package.json](frontend/package.json) (pre-1.0 development release; no live public deployment is claimed).
+- **Releases:** [GitHub Releases](https://github.com/Ravikiran9988/axly-chaperone/releases)
+- **Contributing:** Open an issue before major changes, keep PRs scoped, add tests, verify Ruff/Pytest/Vitest checks, and never commit `.env` files or secrets.
+- **Security reporting:** Do not publish exploitable details in public issues; use GitHub private vulnerability reporting or contact the repository owner privately.
+- **License:** Licensed under the **MIT License** — see [LICENSE](LICENSE).
