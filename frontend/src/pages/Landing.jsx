@@ -23,6 +23,7 @@ import {
 import { HeroBoundaryPreview } from '../components/landing/HeroBoundaryPreview';
 import { LifecyclePipeline } from '../components/landing/LifecyclePipeline';
 import { ArchitectureDiagram } from '../components/landing/ArchitectureDiagram';
+import { BrandMark } from '../components/layout/BrandMark';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 
 const REPO_URL = 'https://github.com/Ravikiran9988/axly-chaperone';
@@ -234,24 +235,7 @@ const DOCUMENTATION_GROUPS = [
 ];
 
 function BrandShieldIcon() {
-  return (
-    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-[var(--landing-blue-border)] bg-[var(--landing-blue-soft)] text-[var(--landing-blue-text)]">
-      <svg
-        viewBox="0 0 24 24"
-        width="18"
-        height="18"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" />
-        <path d="M9 12l2 2 4-4" />
-      </svg>
-    </div>
-  );
+  return <BrandMark className="h-8 w-8 shrink-0" />;
 }
 
 function LandingThemeSwitch({ theme, onChange, compact = true }) {
