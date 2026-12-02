@@ -17,12 +17,43 @@
 - **Why it is technically different:** Unlike ordinary apps with a bolted-on AI feature or prompt-only guardrails, Chaperone enforces **capability-level security outside the model** (`0.044 ms` policy evaluation p50 in PostgreSQL 16 CI), removes API keys from MCP `tools/list` schemas completely, prevents symlink/junction TOCTOU escapes via POSIX `dir_fd`/`O_NOFOLLOW` and Win32 handle-relative checks, and verifies post-execution state independently of adapter claims.
 - **Honest scope:** Chaperone enforces deterministic tool, action, and resource permissions; it does not claim universal immunity against semantic misuse of *already authorized* capabilities. Package metadata version is currently `0.1.0` (pre-1.0 development release).
 
-**Repository:** [github.com/Ravikiran9988/axly-chaperone](https://github.com/Ravikiran9988/axly-chaperone) · **Submission Summary:** [docs/hackathon-submission.md](docs/hackathon-submission.md) · **3–4 Min Demo Script:** [docs/hackathon-demo-script.md](docs/hackathon-demo-script.md)
+**Repository:** [github.com/Ravikiran9988/axly-chaperone](https://github.com/Ravikiran9988/axly-chaperone) · **Judge Guide:** [docs/hackathon-judge-guide.md](docs/hackathon-judge-guide.md) · **Submission Summary:** [docs/hackathon-submission.md](docs/hackathon-submission.md) · **3–4 Min Demo Script:** [docs/hackathon-demo-script.md](docs/hackathon-demo-script.md)
+
+---
+
+## Hackathon Judge Access
+
+A dedicated administrator account (`hackathon-demo`, role `super_admin`) and synthetic adversarial demo dataset are provisioned and verified against an isolated Neon PostgreSQL demo database. Shared online public hosting is **not yet deployed** (do not treat `localhost` as a public URL; deploy the frontend and backend against the isolated demo database or follow the local quick-start below to evaluate the console in your browser).
+
+**Public Demo Environment**
+
+| Field | Value |
+| --- | --- |
+| Application | Not yet publicly deployed (awaiting hosted HTTPS frontend + backend deployment) |
+| Login | `/login` on your deployed frontend URL (or `http://localhost:5173/login` when running locally) |
+| Username | `hackathon-demo` |
+| Password | `seVefrcsS8WyJ5KsY8C8QYpCnQ-294tZ` |
+| Role | `super_admin` |
+
+> **Warning:** These are shared hackathon demonstration credentials for an isolated test environment. All data is synthetic. Do not enter personal information, real credentials, or confidential information. The demo environment may be reset or rotated after the hackathon.
+
+### What judges can test right away
+
+1. **Governance Console exploration:** Sign in at `/login` (or click **Open Dashboard** from `/` landing page) to inspect the pre-seeded `invoice-summary-agent`, `file_tool` / `email_tool` / `database_tool` registrations, and five active deterministic policies (`EXPLICIT_DENY`, `REQUIRE_APPROVAL`, `ALLOW`).
+2. **Adversarial blocking (`DENY`):** View Security Events and Audit Logs showing blocked prompt-injection attempts on `private/secrets.txt` and `attacker@example.com`.
+3. **Human-in-the-loop approval (`202 PENDING`):** Open **Approvals** to review the paused `finance@company.com` request, inspect redacted parameters and payload hashes, and approve single execution into the local mock email table (`email_tool` does **not** send external emails).
+4. **Independent outcome verification & chained audit integrity:** Inspect the `FAILED` verification record for simulated adapter failure (`documents/unwritten_report.txt`) and sequential SHA-256 hash-chained events (`GET /api/v1/audit-events/integrity`).
+
+- **Judge Walkthrough:** [docs/hackathon-judge-guide.md](docs/hackathon-judge-guide.md)
+- **Demo Guide & Script:** [docs/demo-guide.md](docs/demo-guide.md) · [docs/hackathon-demo-script.md](docs/hackathon-demo-script.md)
+- **REST & MCP API Examples:** [docs/api-examples.md](docs/api-examples.md)
+- **Architecture Documentation:** [docs/architecture.md](docs/architecture.md)
 
 ---
 
 ## Contents
 
+- [Hackathon Judge Access](#hackathon-judge-access)
 - [Demo video](#demo-video)
 - [Architecture](#architecture)
 - [Key capabilities](#key-capabilities)
@@ -208,8 +239,8 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 ~~~
 
 Update `backend/.env`:
-- `CHAPERONE_DATABASE_URL=postgresql+asyncpg://postgres:YOUR_PASSWORD@localhost:5432/axly_chaperone`
-- `CHAPERONE_API_KEY_PEPPER=<generated-random-secret>`
+- `CHAPERONE_DATABASE_URL=postgresql+asyncpg://postgres:YOUR_PASSWORD@localhost:5432/axly_chaperone` *(for Neon PostgreSQL, convert `postgresql://...?sslmode=require&channel_binding=require` to `postgresql+asyncpg://USER:PASSWORD@HOST/DB?ssl=require`)*
+- `CHAPERONE_API_KEY_PEPPER=<generated-random-secret>` *(set before creating admin accounts or agent keys and keep it stable afterwards)*
 
 ### 3. Apply migrations and create an administrator
 
@@ -247,7 +278,7 @@ Copy-Item .env.example .env
 npm run dev
 ~~~
 
-Open **`http://localhost:5173`** and sign in as `secadmin`. Keep `VITE_API_BASE_URL` empty to use the Vite same-origin proxy (`VITE_PROXY_TARGET` defaults to `http://127.0.0.1:8000`). Never store API keys or secrets in `VITE_*` variables.
+Open **`http://localhost:5173`** and sign in with your provisioned administrator account (for example `secadmin`, or `hackathon-demo` when connected to the seeded hackathon demo database). Keep `VITE_API_BASE_URL` empty to use the Vite same-origin proxy (`VITE_PROXY_TARGET` defaults to `http://127.0.0.1:8000`). Never store API keys or secrets in `VITE_*` variables.
 
 ---
 
@@ -359,6 +390,7 @@ See [Security Model & Threat Boundaries](docs/security-model.md) and [Deployment
 
 ## Documentation
 
+- [Hackathon Judge Guide](docs/hackathon-judge-guide.md)
 - [Hackathon Submission Summary](docs/hackathon-submission.md)
 - [Live Hackathon Demo Script (3–4 Min)](docs/hackathon-demo-script.md)
 - [Live Hackathon Demo Guide](docs/demo-guide.md)

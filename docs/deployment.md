@@ -5,7 +5,9 @@ Chaperone targets stateless FastAPI backend containers + PostgreSQL 16 + Nginx-s
 ## Production Security Checklist
 
 1. **Secrets & Environment Configuration (`backend/.env.production.example`):**
-   - Set strong `CHAPERONE_DATABASE_URL` (PostgreSQL with TLS in production) and `CHAPERONE_API_KEY_PEPPER` before issuing agent keys; keep `CHAPERONE_API_KEY_HASH_ITERATIONS=200000`.
+   - Set strong `CHAPERONE_DATABASE_URL` (PostgreSQL with TLS in production) and `CHAPERONE_API_KEY_PEPPER` **before** issuing agent keys or creating administrator accounts (`create-admin-user`); keep `CHAPERONE_API_KEY_HASH_ITERATIONS=200000` and keep the pepper stable once accounts exist.
+   - If using a Neon PostgreSQL connection string (`postgresql://...?sslmode=require&channel_binding=require`), convert the driver prefix and TLS query parameter to `postgresql+asyncpg://USER:PASSWORD@HOST/DB?ssl=require` for SQLAlchemy `asyncpg`.
+   - For a deployed HTTPS public demo, set `CHAPERONE_ENV=production`, enforce HTTPS + `CHAPERONE_COOKIE_SECURE=true`, restrict `CHAPERONE_CORS_ORIGINS` strictly to your deployed frontend origin (for example `["https://your-demo.example"]`), and keep `CHAPERONE_RATE_LIMIT_ENABLED=true`.
    - Production does not require `CHAPERONE_ADMIN_API_KEY`. Both `CHAPERONE_ALLOW_ADMIN_API_KEY_HEADER` and `CHAPERONE_ALLOW_BOOTSTRAP_KEY_LOGIN` default to `false` and the settings validator rejects enabling either in staging/production.
    - Provision named `super_admin` and `approver` users through the CLI/database bootstrap process; authenticate with server-managed sessions only.
 2. **Individual RBAC Accounts & Session Cookies:**
