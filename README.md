@@ -55,6 +55,7 @@ A dedicated administrator account (`hackathon-demo`, role `super_admin`) and syn
 
 - [Hackathon Judge Access](#hackathon-judge-access)
 - [Demo video](#demo-video)
+- [Application Screenshots](#application-screenshots)
 - [Architecture](#architecture)
 - [Key capabilities](#key-capabilities)
 - [Benchmark evidence](#benchmark-evidence)
@@ -75,6 +76,64 @@ A dedicated administrator account (`hackathon-demo`, role `super_admin`) and syn
 > **TODO:** Add the recorded 3–4 minute hackathon walkthrough video URL here once published (no recording URL has been uploaded yet).
 
 To run or present the full live demonstration locally today, follow the timestamped **[Live Hackathon Demo Script](docs/hackathon-demo-script.md)** (supports both live OpenAI-compatible `--mode llm` and deterministic offline `--mode fallback`).
+
+---
+
+## Application Screenshots
+
+All screenshots below were captured directly from the running AXLY Chaperone React console and FastAPI gateway connected to the seeded demo database (`1440×1000` desktop viewport at `2×` resolution).
+
+### Landing Page
+
+Public entry point introducing Chaperone's out-of-model enforcement boundary, `68/68` CI benchmark summary, and an interactive trace showing how legitimate reads, prompt-injection denials, and approval-gated actions are handled.
+
+![AXLY Chaperone Public Landing Page and Interactive Boundary Trace](screenshots/landing-page.png)
+
+### Security Dashboard
+
+Real-time governance console (`/overview`) displaying live `/health` and `/ready` database connectivity probes, active agent and tool counts, unique evaluated request flows, decision breakdowns, and tool usage distributions.
+
+![AXLY Chaperone Main Security Dashboard](screenshots/dashboard.png)
+
+### Agent Authorization
+
+Per-agent identity inspection, agent-scoped and global policy bindings, adapter execution boundaries, and deterministic rule precedence (`EXPLICIT_DENY > REQUIRE_APPROVAL > ALLOW > DEFAULT_DENY`).
+
+**Agent Identity & Policy Bindings (`/agents/:id`)**
+
+![AXLY Chaperone Agent Identity and Associated Policies](screenshots/agent-permissions.png)
+
+**Tool Registry & Adapter Execution Boundary (`/tools`)**
+
+![AXLY Chaperone Tool Registry and File Adapter Authorization Boundary](screenshots/tool-authorization.png)
+
+**Deterministic Policy Rules & Precedence (`/policies`)**
+
+![AXLY Chaperone Deterministic Policy Engine Rules and Precedence](screenshots/security-controls.png)
+
+### Human Approval
+
+Human-in-the-loop Approval Center inspection drawer displaying the SHA-256 server-bound redacted request payload, policy rationale, server-derived reviewer attribution (`hackathon-demo`), and post-execution verification outcome.
+
+![AXLY Chaperone Human-in-the-Loop Approval Inspection Drawer](screenshots/approval-workflow.png)
+
+### Audit and Verification
+
+Append-only, sequentially hash-chained audit ledger (`chain_seq`, `sha:...` digests, correlation IDs, decisions, and independent `VERIFIED` / `FAILED` outcome verification badges).
+
+![AXLY Chaperone Append-Only Hash-Chained Audit Ledger](screenshots/audit-logs.png)
+
+### Security Demonstrations
+
+Side-by-side operational evidence from the live 4-scenario demo: deterministic blocking of an indirect prompt-injection read attempt on `private/secrets.txt` (`DENY` / `BLOCKED` before adapter execution) and chronological verification of an authorized read on `documents/invoice.txt` (`ALLOW` / `EXECUTED` / `VERIFIED`).
+
+**Blocked Unauthorized Indirect Prompt Injection (`/security-events`)**
+
+![AXLY Chaperone Blocked Indirect Prompt Injection Request](screenshots/blocked-request.png)
+
+**Authorized Execution & Independent Verification (`/audit-logs`)**
+
+![AXLY Chaperone Successful Legitimate Tool Execution and Independent Verification](screenshots/successful-execution.png)
 
 ---
 

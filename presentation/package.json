@@ -1,0 +1,13 @@
+{
+  "name": "axly-chaperone-presentation",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Editable 15-slide Homingo Hack Days Edition 01 presentation generator for AXLY Chaperone",
+  "main": "generate-presentation.js",
+  "scripts": {
+    "generate": "node generate-presentation.js"
+  },
+  "dependencies": {
+    "pptxgenjs": "^3.12.0"
+  }
+}
