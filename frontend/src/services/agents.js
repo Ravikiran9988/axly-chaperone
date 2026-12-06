@@ -27,3 +27,15 @@ export async function updateAgentStatus(agentId, status) {
   });
   return data;
 }
+
+export async function archiveAgent(agentId) {
+  const { data } = await apiClient.post(`/api/v1/agents/${encodeURIComponent(agentId)}/archive`);
+  return data;
+}
+
+export async function unarchiveAgent(agentId) {
+  const { data } = await apiClient.post(
+    `/api/v1/agents/${encodeURIComponent(agentId)}/unarchive`
+  );
+  return data;
+}

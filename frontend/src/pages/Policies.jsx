@@ -41,7 +41,7 @@ export function Policies() {
   const [detailPolicy, setDetailPolicy] = useState(null);
   const [togglePolicy, setTogglePolicy] = useState(null);
 
-  const agentsQuery = useAgentsQuery({ page: 1, page_size: 100 });
+  const agentsQuery = useAgentsQuery({ page: 1, page_size: 100, include_archived: true });
   const toolsQuery = useToolsQuery({ page: 1, page_size: 100 });
   const policiesQuery = usePoliciesQuery({
     page,

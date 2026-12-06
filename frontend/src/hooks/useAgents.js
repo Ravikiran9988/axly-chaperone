@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getAgent, listAgents, registerAgent, updateAgentStatus } from '../services/agents';
+import {
+  archiveAgent,
+  getAgent,
+  listAgents,
+  registerAgent,
+  unarchiveAgent,
+  updateAgentStatus,
+} from '../services/agents';
 
 export function useAgentsQuery(params = {}, options = {}) {
   return useQuery({
@@ -33,6 +40,30 @@ export function useUpdateAgentStatusMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ agentId, status }) => updateAgentStatus(agentId, status),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['agents'] });
+      queryClient.invalidateQueries({ queryKey: ['agent', variables.agentId] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+  });
+}
+
+export function useArchiveAgentMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentId }) => archiveAgent(agentId),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['agents'] });
+      queryClient.invalidateQueries({ queryKey: ['agent', variables.agentId] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+  });
+}
+
+export function useUnarchiveAgentMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentId }) => unarchiveAgent(agentId),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ['agents'] });
       queryClient.invalidateQueries({ queryKey: ['agent', variables.agentId] });

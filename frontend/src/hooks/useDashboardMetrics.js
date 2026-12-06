@@ -97,6 +97,7 @@ export function useDashboardMetrics({ refetchInterval = 30000 } = {}) {
     queryFn: async () => {
       const [
         agentsAll,
+        agentsWithArchived,
         agentsActive,
         toolsAll,
         toolsEnabled,
@@ -109,6 +110,7 @@ export function useDashboardMetrics({ refetchInterval = 30000 } = {}) {
         failedVerificationsTotal,
       ] = await Promise.all([
         listAgents({ page: 1, page_size: 100 }),
+        listAgents({ page: 1, page_size: 100, include_archived: true }),
         listAgents({ page: 1, page_size: 1, status: 'active' }),
         listTools({ page: 1, page_size: 100 }),
         listTools({ page: 1, page_size: 1, enabled: true }),
@@ -202,7 +204,7 @@ export function useDashboardMetrics({ refetchInterval = 30000 } = {}) {
         { status: 'FAILED', count: approvalCounts.failed },
       ];
 
-      const agentMap = new Map((agentsAll.items || []).map((a) => [a.id, a]));
+      const agentMap = new Map((agentsWithArchived.items || []).map((a) => [a.id, a]));
       const toolMap = new Map((toolsAll.items || []).map((t) => [t.name, t]));
 
       const recentSecurityEvents = events

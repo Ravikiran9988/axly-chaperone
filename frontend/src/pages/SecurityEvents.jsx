@@ -70,7 +70,7 @@ export function SecurityEvents() {
     order: 'desc',
   });
 
-  const agentsQuery = useAgentsQuery({ page: 1, page_size: 100 });
+  const agentsQuery = useAgentsQuery({ page: 1, page_size: 100, include_archived: true });
   const toolsQuery = useToolsQuery({ page: 1, page_size: 100 });
   const agentMap = useMemo(
     () => new Map((agentsQuery.data?.items || []).map((a) => [a.id, a])),

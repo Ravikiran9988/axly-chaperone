@@ -81,4 +81,177 @@ describe('Agent lifecycle details and approval rejection flows', () => {
       expect(pendingApproval.status).toBe('rejected');
     });
   });
+
+  it('archives and unarchives agents with confirmation dialogs and Show archived filter', async () => {
+    const user = userEvent.setup();
+    const agents = [
+      {
+        id: 'ag-active-1',
+        name: 'groq-demo-agent-latest',
+        description: 'Active Groq demo agent',
+        key_prefix: 'axly_ag_11112222...',
+        status: 'active',
+        archived_at: null,
+        created_at: '2026-12-06T11:09:00Z',
+        updated_at: '2026-12-06T11:09:00Z',
+      },
+      {
+        id: 'ag-arch-2',
+        name: 'groq-demo-agent-older',
+        description: 'Older disabled Groq agent',
+        key_prefix: 'axly_ag_33334444...',
+        status: 'disabled',
+        archived_at: '2026-12-06T11:20:00Z',
+        created_at: '2026-12-06T11:04:00Z',
+        updated_at: '2026-12-06T11:20:00Z',
+      },
+    ];
+
+    installMockApiAdapter(({ method, url, params, body }) => {
+      if (url === '/health') return { data: { status: 'ok', service: 'AXLY Chaperone', version: '0.1.0' } };
+      if (url === '/ready') return { data: { status: 'ready', service: 'AXLY Chaperone', database: 'connected' } };
+      if (url === '/api/v1/agents' && method === 'GET') {
+        const includeArchived = Boolean(params?.include_archived);
+        const visible = agents.filter((a) => {
+          if (!includeArchived && a.archived_at) return false;
+          if (params?.status && a.status !== params.status) return false;
+          return true;
+        });
+        return { data: paginated(visible) };
+      }
+      if (url.startsWith('/api/v1/agents/') && url.endsWith('/archive') && method === 'POST') {
+        const targetId = url.split('/')[4];
+        const target = agents.find((a) => a.id === targetId);
+        target.status = 'disabled';
+        target.archived_at = '2026-12-06T12:00:00Z';
+        return { data: { ...target } };
+      }
+      if (url.startsWith('/api/v1/agents/') && url.endsWith('/unarchive') && method === 'POST') {
+        const targetId = url.split('/')[4];
+        const target = agents.find((a) => a.id === targetId);
+        target.status = 'disabled';
+        target.archived_at = null;
+        return { data: { ...target } };
+      }
+      if (url.startsWith('/api/v1/agents/') && url.endsWith('/status') && method === 'PATCH') {
+        const targetId = url.split('/')[4];
+        const target = agents.find((a) => a.id === targetId);
+        target.status = body.status;
+        return { data: { ...target } };
+      }
+      if (url.startsWith('/api/v1/agents/') && method === 'GET') {
+        const targetId = url.split('/')[4];
+        return { data: agents.find((a) => a.id === targetId) };
+      }
+      return undefined;
+    });
+
+    renderApp({ route: '/login' });
+    await signInAsAdmin(user);
+
+    const mainNav = screen.getByRole('navigation', { name: 'Main navigation' });
+    await user.click(within(mainNav).getByRole('link', { name: 'Agents' }));
+
+    // Archived agent is hidden by default
+    expect(await screen.findByText('groq-demo-agent-latest')).toBeInTheDocument();
+    expect(screen.queryByText('groq-demo-agent-older')).not.toBeInTheDocument();
+
+    // Toggle "Show archived" to reveal archived agents with ARCHIVED badge and timestamp
+    await user.click(screen.getByRole('switch', { name: /Show archived/i }));
+    expect(await screen.findByText('groq-demo-agent-older')).toBeInTheDocument();
+    expect(screen.getByText('ARCHIVED')).toBeInTheDocument();
+    expect(screen.getByText(/Archived /i)).toBeInTheDocument();
+
+    // Unarchive the older agent via confirmation dialog -> restores to DISABLED (not active)
+    await user.click(screen.getByRole('button', { name: /Unarchive/i }));
+    const unarchiveDialog = await screen.findByRole('dialog', { name: /Unarchive Agent\?/i });
+    await user.click(within(unarchiveDialog).getByRole('button', { name: /Unarchive Agent/i }));
+
+    await waitFor(() => {
+      expect(agents[1].archived_at).toBeNull();
+      expect(agents[1].status).toBe('disabled');
+    });
+
+    // Archive the active agent via confirmation dialog -> disables it and hides when Show archived unchecked
+    await user.click(screen.getByRole('switch', { name: /Show archived/i }));
+    const latestRow = (await screen.findByText('groq-demo-agent-latest')).closest('tr');
+    await user.click(within(latestRow).getByRole('button', { name: /Archive/i }));
+    const archiveDialog = await screen.findByRole('dialog', { name: /Archive Agent\?/i });
+    await user.click(within(archiveDialog).getByRole('button', { name: /Archive Agent/i }));
+
+    await waitFor(() => {
+      expect(agents[0].status).toBe('disabled');
+      expect(agents[0].archived_at).not.toBeNull();
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('groq-demo-agent-latest')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('groq-demo-agent-older')).toBeInTheDocument();
+
+    // Open details for an archived agent via Show archived -> displays Archive State & Unarchive button
+    await user.click(screen.getByRole('switch', { name: /Show archived/i }));
+    await user.click(await screen.findByRole('link', { name: 'groq-demo-agent-latest' }));
+    expect(await screen.findByText('Archive State')).toBeInTheDocument();
+    expect(screen.getByText('ARCHIVED')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Unarchive Agent/i })).toBeInTheDocument();
+  });
+
+  it('hides Archive and Unarchive controls from non-super_admin roles', async () => {
+    const user = userEvent.setup();
+    const agents = [
+      {
+        id: 'ag-viewer-1',
+        name: 'readonly-agent',
+        description: 'Active agent',
+        key_prefix: 'axly_ag_55556666...',
+        status: 'active',
+        archived_at: null,
+        created_at: '2026-12-06T11:09:00Z',
+        updated_at: '2026-12-06T11:09:00Z',
+      },
+    ];
+
+    installMockApiAdapter(({ method, url }) => {
+      if (url === '/health') return { data: { status: 'ok', service: 'AXLY Chaperone', version: '0.1.0' } };
+      if (url === '/ready') return { data: { status: 'ready', service: 'AXLY Chaperone', database: 'connected' } };
+      if (url === '/api/v1/auth/login' && method === 'POST') {
+        return {
+          status: 200,
+          data: {
+            authenticated: true,
+            auth_scheme: 'session_cookie',
+            reviewer_id: 'viewer-user',
+            role: 'viewer',
+            csrf_token: 'csrf-viewer-token',
+          },
+        };
+      }
+      if (url === '/api/v1/auth/session' && method === 'GET') {
+        return {
+          status: 200,
+          data: {
+            authenticated: true,
+            auth_scheme: 'session_cookie',
+            reviewer_id: 'viewer-user',
+            role: 'viewer',
+            csrf_token: 'csrf-viewer-token',
+          },
+        };
+      }
+      if (url === '/api/v1/agents' && method === 'GET') {
+        return { data: paginated(agents) };
+      }
+      return undefined;
+    });
+
+    renderApp({ route: '/login' });
+    await signInAsAdmin(user);
+
+    const mainNav = screen.getByRole('navigation', { name: 'Main navigation' });
+    await user.click(within(mainNav).getByRole('link', { name: 'Agents' }));
+
+    expect(await screen.findByText('readonly-agent')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Archive$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Unarchive$/i })).not.toBeInTheDocument();
+  });
 });

@@ -33,6 +33,12 @@ class Agent(Base):
         default=AgentStatus.ACTIVE.value,
         index=True,
     )
+    archived_at: Mapped[datetime | None] = mapped_column(
+        UTCDateTime,
+        nullable=True,
+        default=None,
+        index=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime,
         nullable=False,

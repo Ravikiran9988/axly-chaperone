@@ -84,7 +84,7 @@ export function Approvals() {
     tool_name: toolFilter || undefined,
   });
   const detailQuery = useApprovalQuery(selectedId);
-  const agentsQuery = useAgentsQuery({ page: 1, page_size: 100 });
+  const agentsQuery = useAgentsQuery({ page: 1, page_size: 100, include_archived: true });
   const toolsQuery = useToolsQuery({ page: 1, page_size: 100 });
   const policyAuditReasonsQuery = useAuditEventsQuery({
     decision: 'require_approval',

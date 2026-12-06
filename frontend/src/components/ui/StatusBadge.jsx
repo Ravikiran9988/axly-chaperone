@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Archive,
   Ban,
   CheckCircle2,
   Clock,
@@ -22,6 +23,7 @@ const STATUS_CONFIG = {
   // Agent statuses
   active: { tone: 'success', label: 'ACTIVE', Icon: CheckCircle2 },
   disabled: { tone: 'neutral', label: 'DISABLED', Icon: Ban },
+  archived: { tone: 'warning', label: 'ARCHIVED', Icon: Archive },
 
   // Tool enabled state
   enabled: { tone: 'success', label: 'ENABLED', Icon: CheckCircle2 },

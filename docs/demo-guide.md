@@ -70,7 +70,7 @@ To run the real LLM demo against an **already initialized and seeded PostgreSQL 
 python -m app.demo.hackathon_demo --seed-live --mode llm --reuse-existing
 ~~~
 
-`--reuse-existing` cannot be combined with `--reset`. It reuses existing enabled `file_tool`, `email_tool`, and `database_tool` registrations and global `DENY` policies, registers a fresh uniquely named demo agent (`groq-demo-agent-...`) with a new out-of-band MCP key and agent-specific policies if missing, leaves Scenario C `PENDING` for live UI approval, and appends new events sequentially onto the existing SHA-256 audit hash chain.
+`--reuse-existing` cannot be combined with `--reset`. It reuses existing enabled `file_tool`, `email_tool`, and `database_tool` registrations, global `DENY` policies, and the existing active Groq demo agent (rotating an ephemeral in-memory MCP API key and invalidating the previous key, while never reusing disabled agents or altering unrelated agents), creates missing agent-specific policies only if absent, reuses any unexpired `PENDING` `finance@company.com` approval instead of creating duplicates, leaves Scenario C `PENDING` for live UI approval, and appends new events sequentially onto the existing SHA-256 audit hash chain.
 
 > **PostgreSQL Append-Only Note:** Migration `0005_audit_append_only` enforces PostgreSQL triggers rejecting `DELETE` on `audit_events`. Passing `--reset` on a PostgreSQL database that already contains audit events will intentionally fail with `audit_events is append-only`. For repeated runs against an already-seeded PostgreSQL database, pass `--reuse-existing` (without `--reset`); for isolated local runs without database persistence, omit `--seed-live`.
 

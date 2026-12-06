@@ -13,6 +13,7 @@ from app.core.exceptions import ConflictError, ResourceNotFoundError
 from app.core.security import generate_agent_api_key
 from app.models.agent import Agent
 from app.models.enums import AgentStatus
+from app.models.types import utc_now
 from app.schemas.agent import AgentCreateRequest
 
 
@@ -60,9 +61,15 @@ class AgentService:
         page: int,
         page_size: int,
         status_filter: AgentStatus | None = None,
+        include_archived: bool = False,
+        archived: bool | None = None,
     ) -> tuple[list[Agent], int]:
-        """List registered agents with pagination and optional status filter."""
+        """List registered agents with pagination and optional status/archive filters."""
         filters = []
+        if archived is True:
+            filters.append(Agent.archived_at.is_not(None))
+        elif archived is False or not include_archived:
+            filters.append(Agent.archived_at.is_(None))
         if status_filter is not None:
             filters.append(Agent.status == status_filter.value)
 
@@ -94,9 +101,82 @@ class AgentService:
         agent_id: UUID,
         new_status: AgentStatus,
     ) -> Agent:
-        """Enable or disable a registered agent."""
+        """Enable or disable a non-archived agent."""
         agent = await self.get_agent(session, agent_id)
+        if agent.archived_at is not None and new_status == AgentStatus.ACTIVE:
+            raise ConflictError(
+                f"Cannot enable archived agent '{agent.name}'; unarchive it first.",
+                code="AGENT_ARCHIVED",
+            )
         agent.status = new_status.value
         await session.commit()
         await session.refresh(agent)
         return agent
+
+    async def archive_agent(
+        self,
+        session: AsyncSession,
+        agent_id: UUID,
+    ) -> Agent:
+        """Reversibly archive an agent, immediately disabling it while preserving history."""
+        agent = await self.get_agent(session, agent_id)
+        if agent.archived_at is not None:
+            raise ConflictError(
+                f"Agent '{agent.name}' is already archived.",
+                code="AGENT_ALREADY_ARCHIVED",
+            )
+        agent.status = AgentStatus.DISABLED.value
+        agent.archived_at = utc_now()
+        await session.commit()
+        await session.refresh(agent)
+        return agent
+
+    async def unarchive_agent(
+        self,
+        session: AsyncSession,
+        agent_id: UUID,
+    ) -> Agent:
+        """Unarchive an agent and restore it strictly to DISABLED (never auto-activates)."""
+        agent = await self.get_agent(session, agent_id)
+        if agent.archived_at is None:
+            raise ConflictError(
+                f"Agent '{agent.name}' is not archived.",
+                code="AGENT_NOT_ARCHIVED",
+            )
+        agent.archived_at = None
+        agent.status = AgentStatus.DISABLED.value
+        await session.commit()
+        await session.refresh(agent)
+        return agent
+
+    async def rotate_agent_key(
+        self,
+        session: AsyncSession,
+        agent: Agent,
+        *,
+        settings: Settings,
+    ) -> tuple[Agent, str]:
+        """Rotate an active agent's API key in place without changing its UUID.
+
+        Any previously issued API key for this agent is immediately invalidated
+        because `key_id` and `api_key_hash` are replaced. Plaintext `raw_key` is
+        returned once in memory only.
+        """
+        if agent.archived_at is not None:
+            raise ConflictError(
+                f"Cannot rotate key for archived agent '{agent.name}'.",
+                code="AGENT_ARCHIVED",
+            )
+        if agent.status != AgentStatus.ACTIVE.value:
+            raise ConflictError(f"Cannot rotate key for disabled agent '{agent.name}'.")
+
+        generated = generate_agent_api_key(
+            iterations=settings.api_key_hash_iterations,
+            pepper=settings.get_api_key_pepper(),
+        )
+        agent.key_id = generated.key_id
+        agent.key_prefix = generated.key_prefix
+        agent.api_key_hash = generated.key_hash
+        await session.commit()
+        await session.refresh(agent)
+        return agent, generated.raw_key

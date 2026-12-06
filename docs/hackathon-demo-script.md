@@ -297,7 +297,7 @@ If your PostgreSQL database (for example, an existing Neon `neondb` instance) is
 python -m app.demo.hackathon_demo --seed-live --mode llm --reuse-existing
 ```
 
-This reuses existing tools and global `DENY` policies, registers a dedicated uniquely named Groq demo agent (`groq-demo-agent-...`) with its own agent-scoped policies, preserves all existing records and audit history, appends new hash-chained audit events, and leaves a new Scenario C approval request `PENDING` for live review.
+This reuses existing tools, global `DENY` policies, and the existing active Groq demo agent (rotating its ephemeral in-memory MCP key and invalidating any previous key, while skipping disabled agents), preserves all existing records and audit history, appends new hash-chained audit events, and reuses or creates a single `PENDING` Scenario C approval request for live review without creating duplicates on repeated runs.
 
 **Expected telemetry markers in JSON output:**
 - `"execution_mode": "real_llm"` (contrast with `--mode fallback`, which outputs `"execution_mode": "scripted_fallback"` and runs deterministic local calls without contacting an LLM)

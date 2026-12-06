@@ -193,7 +193,7 @@ flowchart TB
 | Capability | Implementation |
 |---|---|
 | **Out-of-band MCP credential isolation** | `tools/list` exposes zero `agent_api_key` fields; `ChaperoneMCPServer` binds identity via `bound_agent_key`, `credential_provider`, or `CHAPERONE_MCP_AGENT_KEY` and fails closed if unbound or smuggled in tool arguments. |
-| **Agent key security** | PBKDF2-HMAC-SHA256 (`200,000` default iterations + optional pepper), constant-time digest compare, active-agent status enforcement, and one-time raw key reveal. |
+| **Agent key & lifecycle security** | PBKDF2-HMAC-SHA256 (`200,000` default iterations + optional pepper), constant-time digest compare, active-agent status enforcement, reversible `archived_at` lifecycle (disables immediately, restores to `disabled` on unarchive, preserves audit/policy/approval history without permanent deletion), and one-time raw key reveal. |
 | **Human approval workflow** | Canonical SHA-256 `payload_hash` tamper protection, configurable TTL (`900s` default), server-derived `reviewer_id` (ignoring `X-Admin-Actor` headers), and atomic SQL single-execution claim (`409 Conflict` on replay races). |
 | **TOCTOU-hardened filesystem adapter** | POSIX `dir_fd` + `O_NOFOLLOW` + atomic `os.replace`; Windows `CreateFileW(FILE_FLAG_OPEN_REPARSE_POINT)` + handle-relative `NtCreateFile(FILE_OPEN_REPARSE_POINT)` + `GetFinalPathNameByHandleW` + handle-relative atomic rename. |
 | **Constrained database & mock email adapters** | `database_tool` permits parameterized `read`, `create`, and `update` on `demo_invoices` / `demo_tasks` (arbitrary SQL rejected). `email_tool` writes only to the local `mock_emails` table and does **not** send external emails. |
@@ -373,8 +373,9 @@ Then run the demo from `backend/` (with `.venv` activated):
 # Real LLM mode: reads backend/.env (or OS/PowerShell overrides) and runs live tool calls
 python -m app.demo.hackathon_demo --mode llm
 
-# Reuse an already initialized/seeded PostgreSQL database (e.g. Neon) without resetting it,
-# registering a unique demo agent + agent policies and leaving Scenario C PENDING for UI review:
+# Reuse an already initialized/seeded PostgreSQL database (e.g. Neon) without resetting it:
+# idempotently reuses the active Groq demo agent (rotating its ephemeral in-memory MCP key),
+# existing tools/policies, and any active PENDING approval while leaving Scenario C PENDING:
 python -m app.demo.hackathon_demo --seed-live --mode llm --reuse-existing
 
 # Optional: override backend/.env values for a single PowerShell session
@@ -459,14 +460,14 @@ To run the live model-backed demo, follow [Live Hackathon Demo Guide](docs/demo-
 
 ## Technology stack and repository structure
 
-**Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2 (async), `asyncpg`, Alembic (`0001`–`0005`), PostgreSQL 16, MCP Python SDK.  
+**Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2 (async), `asyncpg`, Alembic (`0001`–`0006`), PostgreSQL 16, MCP Python SDK.  
 **Frontend:** React 18, Vite 6, Tailwind CSS 3, React Router, TanStack Query, Recharts, Zod, Vitest.  
 **Verification & Hygiene:** Pytest, Ruff (including Bandit security rules), GitHub Actions (PostgreSQL 16 CI + `windows-latest` handle tests), Gitleaks, `npm audit`, Docker Compose, Nginx.
 
 ~~~text
 .
 ├── backend/
-│   ├── alembic/                 # Versioned database migrations (0001..0005_audit_append_only)
+│   ├── alembic/                 # Versioned database migrations (0001..0006_agent_archive)
 │   └── app/
 │       ├── adapters/            # File (POSIX/Win32), database, mock email, and MCP adapters
 │       ├── api/routes/          # Auth, agents, tools, policies, approvals, audit, gateway, health

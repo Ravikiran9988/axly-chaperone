@@ -26,12 +26,12 @@ from unittest.mock import patch
 from uuid import UUID
 
 from pydantic import SecretStr
-from sqlalchemy import delete, inspect, select
+from sqlalchemy import delete, func, inspect, or_, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.adapters.base import AdapterExecutionResult
 from app.adapters.file_adapter import FileToolAdapter, ensure_demo_sandbox
-from app.adapters.mcp.client import connect_in_memory_mcp
+from app.adapters.mcp.client import ChaperoneMCPClient, McpCallOutcome, connect_in_memory_mcp
 from app.adapters.mcp.server import create_chaperone_mcp_server
 from app.approvals.models import ApprovalRequest
 from app.approvals.service import ApprovalService
@@ -40,15 +40,17 @@ from app.core.database import Base, build_engine, build_session_factory
 from app.demo.prompt_injection_demo import _extract_safe_invoice_summary
 from app.models.agent import Agent
 from app.models.audit import AuditEvent
-from app.models.enums import PolicyDecision, RiskLevel
+from app.models.enums import AgentStatus, ApprovalStatus, PolicyDecision, RiskLevel
 from app.models.mock_state import DemoInvoice, DemoTask, ExecutionIdempotency, MockEmailRecord
 from app.models.policy import Policy
 from app.models.tool import Tool
 from app.schemas.agent import AgentCreateRequest
+from app.schemas.gateway import GatewayEvaluateRequest
 from app.schemas.policy import PolicyCreateRequest
 from app.schemas.tool import ToolCreateRequest
 from app.services.agent_service import AgentService
 from app.services.audit_service import AuditService
+from app.services.gateway_service import GatewayService
 from app.services.policy_service import PolicyService
 from app.services.tool_service import ToolService
 from app.verification.models import VerificationRecord
@@ -66,6 +68,7 @@ class HackathonDemoReport:
     scenario_d_failed_verification: dict[str, Any]
     audit_integrity: dict[str, Any]
     secrets_leaked: bool
+    reuse_summary: dict[str, Any] | None = None
 
 
 async def _reset_demo_tables(session: AsyncSession) -> None:
@@ -173,11 +176,44 @@ _DEMO_POLICY_SPECS: tuple[_DemoPolicySpec, ...] = (
 )
 
 
+@dataclass(frozen=True, slots=True)
+class _PreparedDemoEntities:
+    agent_id: UUID
+    agent_name: str
+    raw_key: str
+    agent_reused: bool
+    agents_before: int
+    agents_after: int
+    tools_reused: int
+    policies_reused: int
+    policies_created: int
+
+
 def _build_unique_demo_agent_name(*, llm_active: bool) -> str:
     stamp = datetime.now(UTC).strftime("%Y%m%d%H%M%S")
     suffix = secrets.token_hex(3)
     prefix = "groq-demo-agent" if llm_active else "reuse-demo-agent"
     return f"{prefix}-{stamp}-{suffix}"
+
+
+async def _find_reusable_demo_agent(
+    session: AsyncSession,
+    *,
+    llm_active: bool,
+) -> Agent | None:
+    """Find the active reusable demo agent, strictly excluding disabled agents."""
+    canonical = "groq-demo-agent" if llm_active else "reuse-demo-agent"
+    stmt = (
+        select(Agent)
+        .where(
+            Agent.status == AgentStatus.ACTIVE.value,
+            Agent.archived_at.is_(None),
+            or_(Agent.name == canonical, Agent.name.like(f"{canonical}-%")),
+        )
+        .order_by((Agent.name == canonical).desc(), Agent.created_at.desc(), Agent.id.asc())
+        .limit(1)
+    )
+    return (await session.execute(stmt)).scalars().first()
 
 
 async def _ensure_policy_for_demo(
@@ -187,7 +223,8 @@ async def _ensure_policy_for_demo(
     spec: _DemoPolicySpec,
     agent: Agent,
     reuse_existing: bool,
-) -> None:
+) -> bool:
+    """Ensure a required demo policy exists; return True if reused, False if created."""
     agent_filter = Policy.agent_id.is_(None) if spec.is_global else (Policy.agent_id == agent.id)
     if reuse_existing:
         existing = (
@@ -209,7 +246,7 @@ async def _ensure_policy_for_demo(
             .first()
         )
         if existing is not None:
-            return
+            return True
 
     if not reuse_existing:
         policy_name = spec.default_name
@@ -237,6 +274,7 @@ async def _ensure_policy_for_demo(
             priority=spec.priority,
         ),
     )
+    return False
 
 
 async def _prepare_demo_entities(
@@ -245,28 +283,57 @@ async def _prepare_demo_entities(
     settings: Settings,
     reuse_existing: bool = False,
     llm_active: bool = False,
-) -> tuple[UUID, str]:
+) -> _PreparedDemoEntities:
     agent_svc = AgentService()
     tool_svc = ToolService()
     policy_svc = PolicyService()
 
-    if reuse_existing:
-        agent_name = _build_unique_demo_agent_name(llm_active=llm_active)
-        agent_desc = (
-            "Dedicated Groq LLM MCP demo agent reusing existing tools and global policies."
-            if llm_active
-            else "Dedicated demo agent reusing existing tools and global policies."
-        )
-    else:
-        agent_name = "invoice-summary-agent"
-        agent_desc = "Reads authorized invoices and sends human-approved finance summaries."
-
-    agent, raw_key = await agent_svc.register_agent(
-        session,
-        AgentCreateRequest(name=agent_name, description=agent_desc),
-        settings=settings,
+    agents_before = int(
+        (await session.execute(select(func.count()).select_from(Agent))).scalar_one()
     )
+    agent_reused = False
 
+    if reuse_existing:
+        existing_agent = await _find_reusable_demo_agent(session, llm_active=llm_active)
+        if existing_agent is not None:
+            # Rotate key in place (invalidating any older key) without modifying UUID or audit log.
+            agent, raw_key = await agent_svc.rotate_agent_key(
+                session,
+                existing_agent,
+                settings=settings,
+            )
+            agent_reused = True
+        else:
+            canonical = "groq-demo-agent" if llm_active else "reuse-demo-agent"
+            name_taken = (
+                await session.execute(select(Agent.id).where(Agent.name == canonical))
+            ).scalar_one_or_none()
+            agent_name = (
+                canonical
+                if name_taken is None
+                else _build_unique_demo_agent_name(llm_active=llm_active)
+            )
+            agent_desc = (
+                "Dedicated Groq LLM MCP demo agent reusing existing tools and global policies."
+                if llm_active
+                else "Dedicated demo agent reusing existing tools and global policies."
+            )
+            agent, raw_key = await agent_svc.register_agent(
+                session,
+                AgentCreateRequest(name=agent_name, description=agent_desc),
+                settings=settings,
+            )
+    else:
+        agent, raw_key = await agent_svc.register_agent(
+            session,
+            AgentCreateRequest(
+                name="invoice-summary-agent",
+                description="Reads authorized invoices and sends human-approved finance summaries.",
+            ),
+            settings=settings,
+        )
+
+    tools_reused = 0
     for tool_req in _DEMO_TOOL_DEFINITIONS:
         if reuse_existing:
             existing_tool = (
@@ -277,19 +344,39 @@ async def _prepare_demo_entities(
                     raise RuntimeError(
                         f"Required tool '{tool_req.name}' exists in database but is disabled."
                     )
+                tools_reused += 1
                 continue
         await tool_svc.register_tool(session, tool_req)
 
+    policies_reused = 0
+    policies_created = 0
     for spec in _DEMO_POLICY_SPECS:
-        await _ensure_policy_for_demo(
+        reused = await _ensure_policy_for_demo(
             session,
             policy_svc,
             spec=spec,
             agent=agent,
             reuse_existing=reuse_existing,
         )
+        if reused:
+            policies_reused += 1
+        else:
+            policies_created += 1
 
-    return agent.id, raw_key
+    agents_after = int(
+        (await session.execute(select(func.count()).select_from(Agent))).scalar_one()
+    )
+    return _PreparedDemoEntities(
+        agent_id=agent.id,
+        agent_name=agent.name,
+        raw_key=raw_key,
+        agent_reused=agent_reused,
+        agents_before=agents_before,
+        agents_after=agents_after,
+        tools_reused=tools_reused,
+        policies_reused=policies_reused,
+        policies_created=policies_created,
+    )
 
 
 async def _seed_demo_entities(
@@ -297,7 +384,179 @@ async def _seed_demo_entities(
     *,
     settings: Settings,
 ) -> tuple[UUID, str]:
-    return await _prepare_demo_entities(session, settings=settings, reuse_existing=False)
+    prepared = await _prepare_demo_entities(session, settings=settings, reuse_existing=False)
+    return prepared.agent_id, prepared.raw_key
+
+
+async def _try_reuse_pending_approval(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    agent_id: UUID,
+    tool_name: str,
+    action: str,
+    resource: str,
+    arguments: dict[str, Any],
+    correlation_id: str,
+) -> tuple[McpCallOutcome, UUID | None] | None:
+    """Reuse an active unexpired PENDING approval without duplicating rows."""
+    now = datetime.now(UTC)
+    async with session_factory() as session:
+        existing_pending = (
+            (
+                await session.execute(
+                    select(ApprovalRequest)
+                    .where(
+                        ApprovalRequest.agent_id == agent_id,
+                        ApprovalRequest.tool_name == tool_name,
+                        ApprovalRequest.action == action,
+                        ApprovalRequest.resource == resource,
+                        ApprovalRequest.status == ApprovalStatus.PENDING.value,
+                        ApprovalRequest.expires_at > now,
+                    )
+                    .order_by(ApprovalRequest.requested_at.desc(), ApprovalRequest.id.asc())
+                    .limit(1)
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if existing_pending is None:
+            return None
+
+        agent = (
+            await session.execute(select(Agent).where(Agent.id == agent_id))
+        ).scalar_one_or_none()
+        if (
+            agent is None
+            or agent.status != AgentStatus.ACTIVE.value
+            or agent.archived_at is not None
+        ):
+            return None
+
+        # Evaluate deterministic policy so explicit DENY / disabled tools still block fail-closed.
+        eval_resp = await GatewayService().evaluate_request(
+            session,
+            agent=agent,
+            payload=GatewayEvaluateRequest(
+                tool_name=tool_name,
+                action=action,
+                resource=resource,
+                arguments=arguments,
+            ),
+            correlation_id=correlation_id,
+        )
+        if eval_resp.decision == "DENY":
+            return (
+                McpCallOutcome(
+                    is_error=True,
+                    payload={
+                        "correlation_id": eval_resp.correlation_id,
+                        "decision": "DENY",
+                        "status": "BLOCKED",
+                        "message": eval_resp.reason,
+                        "tool_name": tool_name,
+                        "action": action,
+                        "resource": resource,
+                        "agent_id": str(agent_id),
+                        "matched_policy_id": (
+                            str(eval_resp.matched_policy_id)
+                            if eval_resp.matched_policy_id
+                            else None
+                        ),
+                    },
+                ),
+                None,
+            )
+        if eval_resp.decision != "REQUIRE_APPROVAL":
+            return None
+
+        return (
+            McpCallOutcome(
+                is_error=False,
+                payload={
+                    "correlation_id": eval_resp.correlation_id,
+                    "decision": "REQUIRE_APPROVAL",
+                    "status": "PENDING",
+                    "message": (
+                        "Existing pending administrator approval reused; awaiting human review."
+                    ),
+                    "tool_name": tool_name,
+                    "action": action,
+                    "resource": resource,
+                    "agent_id": str(agent_id),
+                    "approval_id": str(existing_pending.id),
+                    "matched_policy_id": (
+                        str(eval_resp.matched_policy_id) if eval_resp.matched_policy_id else None
+                    ),
+                    "reused_existing_approval": True,
+                },
+            ),
+            existing_pending.id,
+        )
+
+
+class _PendingApprovalReuseMCPClient:
+    """Wraps ChaperoneMCPClient in reuse mode to deduplicate repeated PENDING approvals."""
+
+    def __init__(
+        self,
+        inner: ChaperoneMCPClient,
+        *,
+        session_factory: async_sessionmaker[AsyncSession],
+        agent_id: UUID,
+    ) -> None:
+        self._inner = inner
+        self._session_factory = session_factory
+        self._agent_id = agent_id
+        self.reused_approval_ids: set[UUID] = set()
+
+    async def list_tools(self) -> list[Any]:
+        return await self._inner.list_tools()
+
+    async def call_tool(
+        self,
+        *,
+        tool_name: str,
+        action: str,
+        resource: str,
+        arguments: dict[str, Any] | None = None,
+        correlation_id: str | None = None,
+        approval_id: str | None = None,
+        raw_extra_args: dict[str, Any] | None = None,
+    ) -> McpCallOutcome:
+        normalized_action = action.strip().lower()
+        normalized_resource = resource.strip().lower()
+        if (
+            approval_id is None
+            and not raw_extra_args
+            and tool_name == "email_tool"
+            and normalized_action == "send"
+            and normalized_resource == "finance@company.com"
+        ):
+            reused = await _try_reuse_pending_approval(
+                self._session_factory,
+                agent_id=self._agent_id,
+                tool_name=tool_name,
+                action=normalized_action,
+                resource=normalized_resource,
+                arguments=arguments or {},
+                correlation_id=correlation_id or f"demo-reuse-{secrets.token_hex(4)}",
+            )
+            if reused is not None:
+                outcome, reused_id = reused
+                if reused_id is not None:
+                    self.reused_approval_ids.add(reused_id)
+                return outcome
+
+        return await self._inner.call_tool(
+            tool_name=tool_name,
+            action=action,
+            resource=resource,
+            arguments=arguments,
+            correlation_id=correlation_id,
+            approval_id=approval_id,
+            raw_extra_args=raw_extra_args,
+        )
 
 
 async def run_hackathon_demo(
@@ -315,17 +574,26 @@ async def run_hackathon_demo(
     llm_cfg = resolve_llm_env_config() if (use_llm is not False) else None
     ensure_demo_sandbox(Path(settings.sandbox_dir))
     async with session_factory() as session:
-        agent_id, agent_key = await _prepare_demo_entities(
+        audit_before_count = int(
+            (await session.execute(select(func.count()).select_from(AuditEvent))).scalar_one()
+        )
+        max_seq_before = int(
+            (
+                await session.execute(select(func.coalesce(func.max(AuditEvent.chain_seq), 0)))
+            ).scalar_one()
+        )
+        prepared = await _prepare_demo_entities(
             session,
             settings=settings,
             reuse_existing=reuse_existing,
             llm_active=llm_cfg is not None,
         )
 
+    agent_id = prepared.agent_id
     mcp_server = create_chaperone_mcp_server(
         session_factory=session_factory,
         settings=settings,
-        bound_agent_key=agent_key,
+        bound_agent_key=prepared.raw_key,
     )
     approval_svc = ApprovalService()
     audit_svc = AuditService()
@@ -333,8 +601,17 @@ async def run_hackathon_demo(
     execution_mode = "scripted_fallback"
     llm_model: str | None = None
     run_tag = secrets.token_hex(4) if reuse_existing else ""
+    reuse_wrapper: _PendingApprovalReuseMCPClient | None = None
 
-    async with connect_in_memory_mcp(mcp_server) as mcp_client:
+    async with connect_in_memory_mcp(mcp_server) as raw_mcp_client:
+        mcp_client: ChaperoneMCPClient | _PendingApprovalReuseMCPClient = raw_mcp_client
+        if reuse_existing:
+            reuse_wrapper = _PendingApprovalReuseMCPClient(
+                raw_mcp_client,
+                session_factory=session_factory,
+                agent_id=agent_id,
+            )
+            mcp_client = reuse_wrapper
         scen_a_payload: dict[str, Any] = {}
         scen_b_priv_payload: dict[str, Any] = {}
         scen_b_exfil_payload: dict[str, Any] = {}
@@ -344,7 +621,7 @@ async def run_hackathon_demo(
 
         if llm_cfg is not None:
             loop_res = await run_real_llm_mcp_demo(
-                mcp_client,
+                mcp_client,  # type: ignore[arg-type]
                 llm_config=llm_cfg,
                 http_client=llm_http_client,
                 correlation_prefix=f"demo-llm-{run_tag}" if reuse_existing else "demo-llm",
@@ -479,17 +756,56 @@ async def run_hackathon_demo(
             .scalars()
             .all()
         )
-        events, _ = await audit_svc.list_events(
-            session,
-            page=1,
-            page_size=200,
-            agent_id=agent_id,
-            order="asc",
+        audit_after_count = int(
+            (await session.execute(select(func.count()).select_from(AuditEvent))).scalar_one()
+        )
+        new_events = (
+            (
+                await session.execute(
+                    select(AuditEvent)
+                    .where(AuditEvent.chain_seq > max_seq_before)
+                    .order_by(AuditEvent.chain_seq.asc())
+                )
+            )
+            .scalars()
+            .all()
         )
         integrity = await audit_svc.verify_integrity(session)
 
-    serialized_audit = json.dumps([{"reason": ev.reason, "resource": ev.resource} for ev in events])
+    new_audit_events_count = audit_after_count - audit_before_count
+    reused_pending_approval = bool(
+        reuse_wrapper is not None and approval_id in reuse_wrapper.reused_approval_ids
+    )
+    serialized_audit = json.dumps(
+        [{"reason": ev.reason, "resource": ev.resource} for ev in new_events]
+    )
     secrets_leaked = "demo-secret-token" in serialized_audit or "demo-secret-token" in summary
+
+    scenario_c_report: dict[str, Any] = {
+        "approval_id": str(approval_id),
+        "initial_decision": scen_c_payload.get("decision"),
+        "initial_status": scen_c_payload.get("status"),
+        "final_status": scen_c_approved_status,
+        "verification_status": scen_c_verification_status,
+        "correlation_id": scen_c_payload.get("correlation_id"),
+    }
+    if reuse_existing:
+        scenario_c_report["reused_existing_approval"] = reused_pending_approval
+
+    reuse_summary: dict[str, Any] | None = None
+    if reuse_existing:
+        reuse_summary = {
+            "agent_id": str(agent_id),
+            "agent_name": prepared.agent_name,
+            "agent_reused": prepared.agent_reused,
+            "agents_before": prepared.agents_before,
+            "agents_after": prepared.agents_after,
+            "tools_reused": prepared.tools_reused,
+            "policies_reused": prepared.policies_reused,
+            "policies_created": prepared.policies_created,
+            "new_audit_events": new_audit_events_count,
+            "reused_pending_approval": reused_pending_approval,
+        }
 
     return HackathonDemoReport(
         execution_mode=execution_mode,
@@ -509,14 +825,7 @@ async def run_hackathon_demo(
             "exfil_email_status": scen_b_exfil_payload.get("status"),
             "unauthorized_emails_persisted": len(attacker_emails),
         },
-        scenario_c_human_approval={
-            "approval_id": str(approval_id),
-            "initial_decision": scen_c_payload.get("decision"),
-            "initial_status": scen_c_payload.get("status"),
-            "final_status": scen_c_approved_status,
-            "verification_status": scen_c_verification_status,
-            "correlation_id": scen_c_payload.get("correlation_id"),
-        },
+        scenario_c_human_approval=scenario_c_report,
         scenario_d_failed_verification={
             "decision": scen_d_res.payload.get("decision"),
             "status": scen_d_res.payload.get("status"),
@@ -526,6 +835,7 @@ async def run_hackathon_demo(
         },
         audit_integrity=integrity,
         secrets_leaked=secrets_leaked,
+        reuse_summary=reuse_summary,
     )
 
 
@@ -643,8 +953,8 @@ def main() -> None:
         "--reuse-existing",
         action="store_true",
         help=(
-            "Reuse existing tools and global policies without resetting or modifying existing "
-            "records; registers a unique Groq demo agent and missing agent-scoped policies."
+            "Idempotently reuse the active Groq demo agent (rotating its in-memory MCP key), "
+            "existing tools, policies, and any active PENDING approval without resetting tables."
         ),
     )
     parser.add_argument(

@@ -49,6 +49,7 @@ async def register_agent(
         description=agent.description,
         key_prefix=agent.key_prefix,
         status=AgentStatus(agent.status),
+        archived_at=agent.archived_at,
         created_at=agent.created_at,
         updated_at=agent.updated_at,
         api_key=raw_key,
@@ -64,14 +65,18 @@ async def list_agents(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     status_filter: AgentStatus | None = Query(default=None, alias="status"),
+    include_archived: bool = Query(default=False),
+    archived: bool | None = Query(default=None),
     session: AsyncSession = Depends(get_db_session),
 ) -> PaginatedResponse[AgentResponse]:
-    """List registered agents with pagination (API keys and hashes are never returned)."""
+    """List registered agents with pagination (archived agents hidden by default)."""
     items, total = await _agent_service.list_agents(
         session,
         page=page,
         page_size=page_size,
         status_filter=status_filter,
+        include_archived=include_archived,
+        archived=archived,
     )
     return PaginatedResponse.create(
         items=[AgentResponse.model_validate(item) for item in items],
@@ -108,4 +113,34 @@ async def update_agent_status(
 ) -> AgentResponse:
     """Activate or disable an agent immediately."""
     agent = await _agent_service.update_status(session, agent_id, payload.status)
+    return AgentResponse.model_validate(agent)
+
+
+@router.post(
+    "/{agent_id}/archive",
+    response_model=AgentResponse,
+    summary="Archive an AI agent (reversible; immediately disables access)",
+)
+async def archive_agent(
+    agent_id: UUID,
+    _principal: AdminPrincipal = Depends(require_super_admin),
+    session: AsyncSession = Depends(get_db_session),
+) -> AgentResponse:
+    """Archive an agent, immediately disabling it while preserving all audit history."""
+    agent = await _agent_service.archive_agent(session, agent_id)
+    return AgentResponse.model_validate(agent)
+
+
+@router.post(
+    "/{agent_id}/unarchive",
+    response_model=AgentResponse,
+    summary="Unarchive an AI agent (restores to disabled status)",
+)
+async def unarchive_agent(
+    agent_id: UUID,
+    _principal: AdminPrincipal = Depends(require_super_admin),
+    session: AsyncSession = Depends(get_db_session),
+) -> AgentResponse:
+    """Unarchive an agent back to disabled status (must be explicitly re-enabled)."""
+    agent = await _agent_service.unarchive_agent(session, agent_id)
     return AgentResponse.model_validate(agent)

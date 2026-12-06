@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, FileText, Power, ShieldCheck } from 'lucide-react';
-import { useAgentQuery, useUpdateAgentStatusMutation } from '../hooks/useAgents';
+import { Archive, ArchiveRestore, ArrowLeft, FileText, Power, ShieldCheck } from 'lucide-react';
+import {
+  useAgentQuery,
+  useArchiveAgentMutation,
+  useUnarchiveAgentMutation,
+  useUpdateAgentStatusMutation,
+} from '../hooks/useAgents';
 import { usePoliciesQuery } from '../hooks/usePolicies';
 import { useAuditEventsQuery } from '../hooks/useAuditEvents';
 import { useApprovalsQuery } from '../hooks/useApprovals';
@@ -22,9 +27,12 @@ export function AgentDetails() {
   const { canManageConfig } = useAuth();
   const toast = useToast();
   const [confirmToggle, setConfirmToggle] = useState(false);
+  const [confirmArchiveMode, setConfirmArchiveMode] = useState(null);
 
   const agentQuery = useAgentQuery(agentId);
   const statusMutation = useUpdateAgentStatusMutation();
+  const archiveMutation = useArchiveAgentMutation();
+  const unarchiveMutation = useUnarchiveAgentMutation();
   const agentPoliciesQuery = usePoliciesQuery({ agent_id: agentId, page: 1, page_size: 100 });
   const allPoliciesQuery = usePoliciesQuery({ page: 1, page_size: 100 });
   const auditQuery = useAuditEventsQuery({ agent_id: agentId, page: 1, page_size: 20, order: 'desc' });
@@ -46,6 +54,31 @@ export function AgentDetails() {
       setConfirmToggle(false);
     } catch (err) {
       toast.error('Failed to update status', err.message);
+    }
+  };
+
+  const handleConfirmArchiveAction = async () => {
+    if (!agent || !confirmArchiveMode) return;
+    try {
+      if (confirmArchiveMode === 'archive') {
+        await archiveMutation.mutateAsync({ agentId: agent.id });
+        toast.success(
+          'Agent archived',
+          `Agent "${agent.name}" is disabled, archived, and hidden from the default Agents list.`
+        );
+      } else {
+        await unarchiveMutation.mutateAsync({ agentId: agent.id });
+        toast.success(
+          'Agent unarchived',
+          `Agent "${agent.name}" was restored in disabled status. Enable it explicitly to restore access.`
+        );
+      }
+      setConfirmArchiveMode(null);
+    } catch (err) {
+      toast.error(
+        confirmArchiveMode === 'archive' ? 'Failed to archive agent' : 'Failed to unarchive agent',
+        err.message
+      );
     }
   };
 
@@ -82,14 +115,37 @@ export function AgentDetails() {
           Back to Agents
         </Link>
         {canManageConfig && (
-          <Button
-            variant={agent.status === 'active' ? 'danger' : 'success'}
-            size="sm"
-            onClick={() => setConfirmToggle(true)}
-          >
-            <Power className="h-3.5 w-3.5" aria-hidden="true" />
-            {agent.status === 'active' ? 'Disable Agent' : 'Enable Agent'}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!agent.archived_at ? (
+              <>
+                <Button
+                  variant={agent.status === 'active' ? 'danger' : 'success'}
+                  size="sm"
+                  onClick={() => setConfirmToggle(true)}
+                >
+                  <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                  {agent.status === 'active' ? 'Disable Agent' : 'Enable Agent'}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setConfirmArchiveMode('archive')}
+                >
+                  <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                  Archive Agent
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setConfirmArchiveMode('unarchive')}
+              >
+                <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
+                Unarchive Agent
+              </Button>
+            )}
+          </div>
         )}
       </div>
 
@@ -98,6 +154,7 @@ export function AgentDetails() {
         <CardHeader>
           <div className="flex flex-wrap items-center gap-3">
             <CardTitle className="text-base">{agent.name}</CardTitle>
+            {agent.archived_at && <StatusBadge value="archived" />}
             <StatusBadge value={agent.status} />
           </div>
           <div className="flex min-w-0 items-center gap-2 font-mono text-xs text-ink-secondary">
@@ -105,7 +162,7 @@ export function AgentDetails() {
             <CopyButton value={agent.id} label="ID" iconOnly />
           </div>
         </CardHeader>
-        <CardContent className="grid gap-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
+        <CardContent className="grid gap-4 text-xs sm:grid-cols-2 lg:grid-cols-5">
           <div className="min-w-0">
             <span className="text-ink-secondary">Key Prefix</span>
             <p className="mt-1 truncate font-mono font-medium text-ink">{agent.key_prefix}</p>
@@ -117,6 +174,12 @@ export function AgentDetails() {
           <div>
             <span className="text-ink-secondary">Updated</span>
             <p className="mt-1 tabular-nums text-ink">{formatDateTime(agent.updated_at)}</p>
+          </div>
+          <div>
+            <span className="text-ink-secondary">Archive State</span>
+            <p className="mt-1 tabular-nums text-ink">
+              {agent.archived_at ? `Archived ${formatDateTime(agent.archived_at)}` : 'Not archived'}
+            </p>
           </div>
           <div className="min-w-0">
             <span className="text-ink-secondary">Description</span>
@@ -324,6 +387,21 @@ export function AgentDetails() {
           agent.status === 'active'
             ? `Disabling "${agent.name}" immediately rejects any incoming gateway or MCP requests using its API key.`
             : `Enabling "${agent.name}" restores gateway access subject to active security policies.`
+        }
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmArchiveMode)}
+        onClose={() => setConfirmArchiveMode(null)}
+        onConfirm={handleConfirmArchiveAction}
+        isLoading={archiveMutation.isPending || unarchiveMutation.isPending}
+        variant={confirmArchiveMode === 'archive' ? 'danger' : 'primary'}
+        title={confirmArchiveMode === 'archive' ? 'Archive Agent?' : 'Unarchive Agent?'}
+        confirmLabel={confirmArchiveMode === 'archive' ? 'Archive Agent' : 'Unarchive Agent'}
+        message={
+          confirmArchiveMode === 'archive'
+            ? `Archiving "${agent.name}" immediately disables it, blocks future authentication, and hides it from the default Agents list while preserving all policies, approvals, and audit history.`
+            : `Unarchiving "${agent.name}" restores it to the default Agents list in DISABLED status. An administrator must explicitly enable it before it can authenticate again.`
         }
       />
     </div>

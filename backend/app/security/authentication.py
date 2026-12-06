@@ -226,6 +226,14 @@ async def authenticate_agent_key(
             failure_reason="Invalid agent API key.",
         )
 
+    if agent.archived_at is not None:
+        return AgentAuthResult(
+            authenticated=False,
+            agent=agent,
+            verification_status=VerificationStatus.AGENT_DISABLED,
+            failure_reason="Agent account is archived.",
+        )
+
     if agent.status != AgentStatus.ACTIVE.value:
         return AgentAuthResult(
             authenticated=False,

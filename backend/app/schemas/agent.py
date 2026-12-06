@@ -59,6 +59,7 @@ class AgentResponse(BaseModel):
     description: str | None
     key_prefix: str
     status: AgentStatus
+    archived_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 

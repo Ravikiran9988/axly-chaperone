@@ -307,7 +307,11 @@ class ApprovalService:
         eval_result = self._policy_engine.evaluate(
             agent=AgentContext(
                 id=agent.id if agent is not None else None,
-                status=AgentStatus(agent.status) if agent is not None else None,
+                status=(
+                    AgentStatus.DISABLED
+                    if (agent is not None and agent.archived_at is not None)
+                    else (AgentStatus(agent.status) if agent is not None else None)
+                ),
                 authenticated=agent is not None,
             ),
             tool=ToolContext(

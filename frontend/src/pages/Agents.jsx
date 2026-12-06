@@ -1,7 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Bot, Eye, Plus, Power, Search, X } from 'lucide-react';
-import { useAgentsQuery, useUpdateAgentStatusMutation } from '../hooks/useAgents';
+import { Archive, ArchiveRestore, Bot, Eye, Plus, Power, Search, X } from 'lucide-react';
+import {
+  useAgentsQuery,
+  useArchiveAgentMutation,
+  useUnarchiveAgentMutation,
+  useUpdateAgentStatusMutation,
+} from '../hooks/useAgents';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { formatDateTime, formatShortTime, shortenId } from '../utils/formatters';
@@ -21,7 +26,9 @@ export function Agents() {
   const toast = useToast();
 
   const initialStatus = searchParams.get('status') || '';
+  const initialShowArchived = searchParams.get('include_archived') === 'true';
   const [statusFilter, setStatusFilter] = useState(initialStatus);
+  const [showArchived, setShowArchived] = useState(initialShowArchived);
   const [searchTerm, setSearchTerm] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 20;
@@ -29,13 +36,17 @@ export function Agents() {
   const [createOpen, setCreateOpen] = useState(false);
   const [issuedSecret, setIssuedSecret] = useState(null);
   const [toggleTarget, setToggleTarget] = useState(null);
+  const [archiveDialog, setArchiveDialog] = useState(null);
 
   const agentsQuery = useAgentsQuery({
     page,
     page_size: pageSize,
     status: statusFilter || undefined,
+    include_archived: showArchived ? true : undefined,
   });
   const statusMutation = useUpdateAgentStatusMutation();
+  const archiveMutation = useArchiveAgentMutation();
+  const unarchiveMutation = useUnarchiveAgentMutation();
 
   const items = agentsQuery.data?.items || [];
   const filteredItems = useMemo(() => {
@@ -50,14 +61,23 @@ export function Agents() {
     );
   }, [items, searchTerm]);
 
+  const syncSearchParams = (nextStatus, nextShowArchived) => {
+    const next = {};
+    if (nextStatus) next.status = nextStatus;
+    if (nextShowArchived) next.include_archived = 'true';
+    setSearchParams(next);
+  };
+
   const handleStatusChange = (val) => {
     setStatusFilter(val);
     setPage(1);
-    if (val) {
-      setSearchParams({ status: val });
-    } else {
-      setSearchParams({});
-    }
+    syncSearchParams(val, showArchived);
+  };
+
+  const handleShowArchivedChange = (checked) => {
+    setShowArchived(checked);
+    setPage(1);
+    syncSearchParams(statusFilter, checked);
   };
 
   const handleConfirmToggle = async () => {
@@ -75,10 +95,39 @@ export function Agents() {
     }
   };
 
-  const hasFilters = Boolean(searchTerm || statusFilter);
+  const handleConfirmArchiveAction = async () => {
+    if (!archiveDialog) return;
+    const { mode, agent } = archiveDialog;
+    try {
+      if (mode === 'archive') {
+        await archiveMutation.mutateAsync({ agentId: agent.id });
+        toast.success(
+          'Agent archived',
+          `Agent "${agent.name}" is disabled, archived, and hidden from the default list.`
+        );
+      } else {
+        await unarchiveMutation.mutateAsync({ agentId: agent.id });
+        toast.success(
+          'Agent unarchived',
+          `Agent "${agent.name}" was restored in disabled status. Enable it explicitly to restore access.`
+        );
+      }
+      setArchiveDialog(null);
+    } catch (err) {
+      toast.error(
+        mode === 'archive' ? 'Archive failed' : 'Unarchive failed',
+        err.message
+      );
+    }
+  };
+
+  const hasFilters = Boolean(searchTerm || statusFilter || showArchived);
   const clearFilters = () => {
     setSearchTerm('');
-    handleStatusChange('');
+    setStatusFilter('');
+    setShowArchived(false);
+    setPage(1);
+    setSearchParams({});
   };
 
   const columns = [
@@ -125,7 +174,28 @@ export function Agents() {
       header: 'Status',
       headerClassName: 'px-3',
       cellClassName: 'px-3',
-      render: (agent) => <StatusBadge value={agent.status} />,
+      render: (agent) => (
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {agent.archived_at ? (
+              <>
+                <StatusBadge value="archived" />
+                <StatusBadge value={agent.status} />
+              </>
+            ) : (
+              <StatusBadge value={agent.status} />
+            )}
+          </div>
+          {agent.archived_at && (
+            <p
+              className="whitespace-nowrap text-[11px] tabular-nums text-ink-secondary"
+              title={formatDateTime(agent.archived_at)}
+            >
+              Archived {formatShortTime(agent.archived_at)}
+            </p>
+          )}
+        </div>
+      ),
     },
     {
       key: 'created_at',
@@ -146,22 +216,45 @@ export function Agents() {
       header: 'Actions',
       headerClassName: 'px-3 text-right',
       cellClassName: 'px-3 text-right',
-      render: (agent) => (
-        <div className="flex items-center justify-end gap-1.5">
-          <Link to={`/agents/${agent.id}`}>
-            <Button variant="ghost" size="xs">
-              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-              Details
-            </Button>
-          </Link>
-          {canManageConfig && (
-            <Button variant="outline" size="xs" onClick={() => setToggleTarget(agent)}>
-              <Power className="h-3.5 w-3.5" aria-hidden="true" />
-              {agent.status === 'active' ? 'Disable' : 'Enable'}
-            </Button>
-          )}
-        </div>
-      ),
+      render: (agent) => {
+        const isArchived = Boolean(agent.archived_at);
+        return (
+          <div className="flex items-center justify-end gap-1.5">
+            <Link to={`/agents/${agent.id}`}>
+              <Button variant="ghost" size="xs">
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                Details
+              </Button>
+            </Link>
+            {canManageConfig && !isArchived && (
+              <>
+                <Button variant="outline" size="xs" onClick={() => setToggleTarget(agent)}>
+                  <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                  {agent.status === 'active' ? 'Disable' : 'Enable'}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => setArchiveDialog({ mode: 'archive', agent })}
+                >
+                  <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                  Archive
+                </Button>
+              </>
+            )}
+            {canManageConfig && isArchived && (
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => setArchiveDialog({ mode: 'unarchive', agent })}
+              >
+                <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
+                Unarchive
+              </Button>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
@@ -202,20 +295,50 @@ export function Agents() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="agent-status-filter" className="text-xs font-medium text-ink-secondary">
-              Status:
-            </label>
-            <select
-              id="agent-status-filter"
-              value={statusFilter}
-              onChange={(e) => handleStatusChange(e.target.value)}
-              className="h-8 rounded-control border border-strong bg-surface px-2.5 text-xs text-ink focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
-            >
-              <option value="">All Statuses</option>
-              <option value="active">Active</option>
-              <option value="disabled">Disabled</option>
-            </select>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <label htmlFor="agent-status-filter" className="text-xs font-medium text-ink-secondary">
+                Status:
+              </label>
+              <select
+                id="agent-status-filter"
+                value={statusFilter}
+                onChange={(e) => handleStatusChange(e.target.value)}
+                className="h-8 rounded-control border border-strong bg-surface px-2.5 text-xs text-ink focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40"
+              >
+                <option value="">All Statuses</option>
+                <option value="active">Active</option>
+                <option value="disabled">Disabled</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                id="show-archived-toggle"
+                type="button"
+                role="switch"
+                aria-checked={showArchived}
+                onClick={() => handleShowArchivedChange(!showArchived)}
+                className={`inline-flex h-8 items-center gap-2 rounded-control border px-2.5 text-xs font-medium transition-colors focus-visible:border-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text/40 ${
+                  showArchived
+                    ? 'border-[rgb(var(--accent-solid))] bg-accent/10 text-ink'
+                    : 'border-strong bg-surface text-ink-secondary hover:bg-hovertint hover:text-ink'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                    showArchived ? 'bg-accent' : 'bg-strong/40'
+                  }`}
+                >
+                  <span
+                    className={`h-3 w-3 rounded-full bg-surface shadow-sm transition-transform ${
+                      showArchived ? 'translate-x-3' : 'translate-x-0'
+                    }`}
+                  />
+                </span>
+                <span>Show archived</span>
+              </button>
+            </div>
             {hasFilters && (
               <Button variant="ghost" size="xs" onClick={clearFilters}>
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -232,14 +355,14 @@ export function Agents() {
           error={agentsQuery.error}
           onRetry={() => agentsQuery.refetch()}
           emptyIcon={Bot}
-          emptyTitle={searchTerm || statusFilter ? 'No matching agents' : 'No agents registered yet'}
+          emptyTitle={hasFilters ? 'No matching agents' : 'No agents registered yet'}
           emptyDescription={
-            searchTerm || statusFilter
-              ? 'Try clearing your search or status filter.'
+            hasFilters
+              ? 'Try clearing your search, status filter, or archive filter.'
               : 'Register your first AI agent to issue a scoped gateway API key.'
           }
           emptyAction={
-            !searchTerm && !statusFilter && canManageConfig ? (
+            !hasFilters && canManageConfig ? (
               <Button size="sm" onClick={() => setCreateOpen(true)}>
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 Register Agent
@@ -289,6 +412,23 @@ export function Agents() {
           toggleTarget?.status === 'active'
             ? `Disabling "${toggleTarget?.name}" immediately blocks all future gateway and MCP tool requests authenticated with its key.`
             : `Re-enabling "${toggleTarget?.name}" restores its ability to evaluate and execute permitted tool calls.`
+        }
+      />
+
+      <ConfirmDialog
+        open={Boolean(archiveDialog)}
+        onClose={() => setArchiveDialog(null)}
+        onConfirm={handleConfirmArchiveAction}
+        isLoading={archiveMutation.isPending || unarchiveMutation.isPending}
+        variant={archiveDialog?.mode === 'archive' ? 'danger' : 'primary'}
+        title={archiveDialog?.mode === 'archive' ? 'Archive Agent?' : 'Unarchive Agent?'}
+        confirmLabel={
+          archiveDialog?.mode === 'archive' ? 'Archive Agent' : 'Unarchive Agent'
+        }
+        message={
+          archiveDialog?.mode === 'archive'
+            ? `Archiving "${archiveDialog?.agent?.name}" immediately disables it, blocks future authentication, and hides it from the default Agents list. All associated policies, approvals, and audit history remain preserved.`
+            : `Unarchiving "${archiveDialog?.agent?.name}" restores it to the default Agents list in DISABLED status. An administrator must explicitly enable it before it can authenticate again.`
         }
       />
     </div>

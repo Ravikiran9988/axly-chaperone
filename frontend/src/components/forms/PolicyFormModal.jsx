@@ -170,11 +170,13 @@ export function PolicyFormModal({
             <div className="grid gap-4 sm:grid-cols-2">
               <Select label="Agent Association" error={errors.agent_id?.message} {...register('agent_id')}>
                 <option value="">Global — All Agents</option>
-                {agents.map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    {agent.name} ({agent.status})
-                  </option>
-                ))}
+                {agents
+                  .filter((agent) => !agent.archived_at)
+                  .map((agent) => (
+                    <option key={agent.id} value={agent.id}>
+                      {agent.name} ({agent.status})
+                    </option>
+                  ))}
               </Select>
 
               <Select label="Registered Tool" error={errors.tool_name?.message} {...register('tool_name')}>

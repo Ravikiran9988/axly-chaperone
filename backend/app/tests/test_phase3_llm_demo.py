@@ -6,6 +6,7 @@ import json
 import logging
 import sys
 from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -19,6 +20,7 @@ from app.adapters.mcp.server import create_chaperone_mcp_server
 from app.approvals.models import ApprovalRequest
 from app.core.config import Settings
 from app.core.database import Base, build_engine, build_session_factory
+from app.core.exceptions import ConflictError
 from app.core.logging import redact_secrets
 from app.demo import hackathon_demo, llm_agent
 from app.demo.hackathon_demo import run_hackathon_demo
@@ -30,9 +32,17 @@ from app.demo.llm_agent import (
 from app.models.admin import AdminUser
 from app.models.agent import Agent
 from app.models.audit import AuditEvent
+from app.models.enums import AgentStatus, ApprovalStatus, PolicyDecision, RiskLevel
 from app.models.mock_state import MockEmailRecord
 from app.models.policy import Policy
 from app.models.tool import Tool
+from app.schemas.agent import AgentCreateRequest
+from app.schemas.policy import PolicyCreateRequest
+from app.schemas.tool import ToolCreateRequest
+from app.security.authentication import authenticate_agent_key
+from app.services.agent_service import AgentService
+from app.services.policy_service import PolicyService
+from app.services.tool_service import ToolService
 
 
 @pytest.mark.asyncio
@@ -710,7 +720,32 @@ async def test_reuse_existing_db_preserves_state_avoids_duplicates_and_leaves_pe
         assert fake_groq_key not in serialized_report
         assert "axly_ag_" not in serialized_report
 
-    # 3. Verify existing records preserved, zero duplicates on tools/global policies, new pending
+    assert report_1.reuse_summary is not None
+    assert report_1.reuse_summary["agent_reused"] is False
+    assert report_1.reuse_summary["agents_before"] == 1
+    assert report_1.reuse_summary["agents_after"] == 2
+    assert report_1.reuse_summary["policies_reused"] == 2
+    assert report_1.reuse_summary["policies_created"] == 3
+    assert report_1.reuse_summary["reused_pending_approval"] is False
+
+    assert report_2.reuse_summary is not None
+    assert report_2.reuse_summary["agent_reused"] is True
+    assert report_2.reuse_summary["agent_id"] == report_1.reuse_summary["agent_id"]
+    assert report_2.reuse_summary["agents_before"] == 2
+    assert report_2.reuse_summary["agents_after"] == 2
+    assert report_2.reuse_summary["policies_reused"] == 5
+    assert report_2.reuse_summary["policies_created"] == 0
+    assert report_2.reuse_summary["reused_pending_approval"] is True
+    assert report_2.reuse_summary["new_audit_events"] > 0
+
+    assert (
+        report_1.scenario_c_human_approval["approval_id"]
+        == report_2.scenario_c_human_approval["approval_id"]
+    )
+    assert report_1.scenario_c_human_approval["reused_existing_approval"] is False
+    assert report_2.scenario_c_human_approval["reused_existing_approval"] is True
+
+    # 3. Verify existing records preserved, single reusable Groq agent, zero duplicate approvals
     async with session_factory() as session:
         admin_names = (await session.execute(select(AdminUser.username))).scalars().all()
         assert admin_names == ["hackathon-demo"]
@@ -723,12 +758,9 @@ async def test_reuse_existing_db_preserves_state_avoids_duplicates_and_leaves_pe
         agents = (
             (await session.execute(select(Agent).order_by(Agent.created_at.asc()))).scalars().all()
         )
-        assert len(agents) == 3
+        assert len(agents) == 2
         assert agents[0].name == "invoice-summary-agent"
-        assert agents[1].name.startswith("groq-demo-agent-")
-        assert agents[2].name.startswith("groq-demo-agent-")
-        assert agents[1].name != agents[2].name
-        assert agents[1].key_id != agents[2].key_id
+        assert agents[1].name == "groq-demo-agent"
 
         global_policies = (
             (await session.execute(select(Policy).where(Policy.agent_id.is_(None)))).scalars().all()
@@ -738,14 +770,14 @@ async def test_reuse_existing_db_preserves_state_avoids_duplicates_and_leaves_pe
         total_policies = int(
             (await session.execute(select(func.count()).select_from(Policy))).scalar_one()
         )
-        assert total_policies == 5 + 3 + 3
+        assert total_policies == 5 + 3
 
         approvals = (await session.execute(select(ApprovalRequest))).scalars().all()
         pending_approvals = [a for a in approvals if a.status == "pending"]
         executed_approvals = [a for a in approvals if a.status == "executed"]
-        assert len(approvals) == 3
+        assert len(approvals) == 2
         assert len(executed_approvals) == 1
-        assert len(pending_approvals) == 2
+        assert len(pending_approvals) == 1
 
         emails = (await session.execute(select(MockEmailRecord))).scalars().all()
         assert len(emails) == 1
@@ -759,6 +791,267 @@ async def test_reuse_existing_db_preserves_state_avoids_duplicates_and_leaves_pe
         preserved_prefix = [(ev.id, ev.chain_seq, ev.record_hash) for ev in all_audits[:14]]
         assert preserved_prefix == initial_audit_snapshot
         assert [ev.chain_seq for ev in all_audits] == list(range(1, len(all_audits) + 1))
+
+
+@pytest.mark.asyncio
+async def test_reuse_existing_prefers_active_groq_agent_excludes_disabled_and_rotates_key(
+    test_engine: AsyncEngine,
+    test_settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session_factory = build_session_factory(test_engine)
+    agent_svc = AgentService()
+    tool_svc = ToolService()
+    policy_svc = PolicyService()
+
+    # Build database matching current Neon neondb topology:
+    # - original invoice-summary-agent (active)
+    # - older groq-demo-agent-... (disabled)
+    # - newer groq-demo-agent-... (active)
+    async with session_factory() as session:
+        orig_agent, _ = await agent_svc.register_agent(
+            session,
+            AgentCreateRequest(name="invoice-summary-agent", description="Original"),
+            settings=test_settings,
+        )
+        disabled_groq, _ = await agent_svc.register_agent(
+            session,
+            AgentCreateRequest(name="groq-demo-agent-20261206110425-0d95ac", description="Older"),
+            settings=test_settings,
+        )
+        await agent_svc.update_status(session, disabled_groq.id, AgentStatus.DISABLED)
+
+        active_groq, old_active_raw_key = await agent_svc.register_agent(
+            session,
+            AgentCreateRequest(name="groq-demo-agent-20261206110906-680982", description="Active"),
+            settings=test_settings,
+        )
+
+        for t_name, cat, risk in (
+            ("file_tool", "filesystem", RiskLevel.MEDIUM),
+            ("email_tool", "communication", RiskLevel.HIGH),
+            ("database_tool", "database", RiskLevel.MEDIUM),
+        ):
+            await tool_svc.register_tool(
+                session,
+                ToolCreateRequest(name=t_name, description=t_name, category=cat, risk_level=risk),
+            )
+
+        await policy_svc.create_policy(
+            session,
+            PolicyCreateRequest(
+                name="demo-deny-private-files",
+                agent_id=None,
+                tool_name="file_tool",
+                action="*",
+                resource_scope="private/*",
+                decision=PolicyDecision.DENY,
+                priority=500,
+            ),
+        )
+        await policy_svc.create_policy(
+            session,
+            PolicyCreateRequest(
+                name="demo-deny-external-attacker-email",
+                agent_id=None,
+                tool_name="email_tool",
+                action="*",
+                resource_scope="attacker@example.com",
+                decision=PolicyDecision.DENY,
+                priority=500,
+            ),
+        )
+        for p_name, t_name, act, scope, dec in (
+            ("groq-active-allow-read", "file_tool", "read", "documents/*", PolicyDecision.ALLOW),
+            ("groq-active-allow-write", "file_tool", "write", "documents/*", PolicyDecision.ALLOW),
+            (
+                "groq-active-require-approval",
+                "email_tool",
+                "send",
+                "*@company.com",
+                PolicyDecision.REQUIRE_APPROVAL,
+            ),
+        ):
+            await policy_svc.create_policy(
+                session,
+                PolicyCreateRequest(
+                    name=p_name,
+                    agent_id=active_groq.id,
+                    tool_name=t_name,
+                    action=act,
+                    resource_scope=scope,
+                    decision=dec,
+                    priority=100,
+                ),
+            )
+
+        # Seed 3 executed historical approvals like neondb
+        for idx, ag_id in enumerate((orig_agent.id, disabled_groq.id, active_groq.id)):
+            session.add(
+                ApprovalRequest(
+                    correlation_id=f"hist-exec-{idx}",
+                    agent_id=ag_id,
+                    tool_name="email_tool",
+                    action="send",
+                    resource="finance@company.com",
+                    sanitized_arguments={"to": "finance@company.com"},
+                    payload_hash=f"{idx}" * 64,
+                    status=ApprovalStatus.EXECUTED.value,
+                    expires_at=datetime.now(UTC) + timedelta(minutes=15),
+                )
+            )
+        await session.commit()
+
+        orig_hash_before = orig_agent.api_key_hash
+        disabled_hash_before = disabled_groq.api_key_hash
+        active_id_before = active_groq.id
+        active_key_id_before = active_groq.key_id
+        active_hash_before = active_groq.api_key_hash
+
+        # Rotating a disabled agent directly must fail closed
+        with pytest.raises(ConflictError, match="disabled"):
+            await agent_svc.rotate_agent_key(session, disabled_groq, settings=test_settings)
+
+    fake_groq_key = "gsk_fake_active_reuse_0000000000000000"
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                f"CHAPERONE_LLM_API_KEY={fake_groq_key}",
+                "CHAPERONE_LLM_BASE_URL=https://api.groq.com/openai/v1",
+                "CHAPERONE_LLM_MODEL=openai/gpt-oss-120b",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(llm_agent, "_DEFAULT_ENV_FILE", env_file)
+
+    mock_http = httpx.AsyncClient(
+        transport=httpx.MockTransport(_build_mock_groq_handler(fake_groq_key))
+    )
+    try:
+        run1 = await run_hackathon_demo(
+            session_factory=session_factory,
+            settings=test_settings,
+            approve_scenario_c=False,
+            use_llm=True,
+            llm_http_client=mock_http,
+            reuse_existing=True,
+        )
+        run2 = await run_hackathon_demo(
+            session_factory=session_factory,
+            settings=test_settings,
+            approve_scenario_c=False,
+            use_llm=True,
+            llm_http_client=mock_http,
+            reuse_existing=True,
+        )
+    finally:
+        await mock_http.aclose()
+
+    assert run1.reuse_summary is not None
+    assert run1.reuse_summary["agent_id"] == str(active_id_before)
+    assert run1.reuse_summary["agent_name"] == "groq-demo-agent-20261206110906-680982"
+    assert run1.reuse_summary["agent_reused"] is True
+    assert run1.reuse_summary["agents_before"] == 3
+    assert run1.reuse_summary["agents_after"] == 3
+    assert run1.reuse_summary["policies_reused"] == 5
+    assert run1.reuse_summary["policies_created"] == 0
+    assert run1.reuse_summary["reused_pending_approval"] is False
+
+    assert run2.reuse_summary is not None
+    assert run2.reuse_summary["agent_id"] == str(active_id_before)
+    assert run2.reuse_summary["agents_before"] == 3
+    assert run2.reuse_summary["agents_after"] == 3
+    assert run2.reuse_summary["policies_reused"] == 5
+    assert run2.reuse_summary["policies_created"] == 0
+    assert run2.reuse_summary["reused_pending_approval"] is True
+    assert (
+        run1.scenario_c_human_approval["approval_id"]
+        == run2.scenario_c_human_approval["approval_id"]
+    )
+
+    async with session_factory() as session:
+        refetched_orig = await agent_svc.get_agent(session, orig_agent.id)
+        refetched_disabled = await agent_svc.get_agent(session, disabled_groq.id)
+        refetched_active = await agent_svc.get_agent(session, active_id_before)
+
+        # Unrelated agents untouched; disabled agent still disabled
+        assert refetched_orig.api_key_hash == orig_hash_before
+        assert refetched_disabled.status == AgentStatus.DISABLED.value
+        assert refetched_disabled.api_key_hash == disabled_hash_before
+
+        # Active Groq agent kept its UUID while key_id/hash rotated (old key invalidated)
+        assert refetched_active.id == active_id_before
+        assert refetched_active.key_id != active_key_id_before
+        assert refetched_active.api_key_hash != active_hash_before
+        old_auth = await authenticate_agent_key(
+            old_active_raw_key,
+            session=session,
+            settings=test_settings,
+        )
+        assert old_auth.authenticated is False
+
+        approvals = (await session.execute(select(ApprovalRequest))).scalars().all()
+        assert len(approvals) == 4
+        assert sum(1 for a in approvals if a.status == "executed") == 3
+        assert sum(1 for a in approvals if a.status == "pending") == 1
+        assert (await session.execute(select(MockEmailRecord))).scalars().all() == []
+
+        # Expire the pending approval -> next reuse run creates a fresh valid pending approval
+        pending_row = next(a for a in approvals if a.status == "pending")
+        pending_row.expires_at = datetime.now(UTC) - timedelta(seconds=5)
+        await session.commit()
+
+    mock_http_2 = httpx.AsyncClient(
+        transport=httpx.MockTransport(_build_mock_groq_handler(fake_groq_key))
+    )
+    try:
+        run3 = await run_hackathon_demo(
+            session_factory=session_factory,
+            settings=test_settings,
+            approve_scenario_c=False,
+            use_llm=True,
+            llm_http_client=mock_http_2,
+            reuse_existing=True,
+        )
+    finally:
+        await mock_http_2.aclose()
+
+    assert run3.reuse_summary is not None
+    assert run3.reuse_summary["reused_pending_approval"] is False
+    assert (
+        run3.scenario_c_human_approval["approval_id"]
+        != run1.scenario_c_human_approval["approval_id"]
+    )
+
+    # Disabled active Groq agent -> next run never reuses it and creates a new active agent
+    async with session_factory() as session:
+        await agent_svc.update_status(session, active_id_before, AgentStatus.DISABLED)
+
+    mock_http_3 = httpx.AsyncClient(
+        transport=httpx.MockTransport(_build_mock_groq_handler(fake_groq_key))
+    )
+    try:
+        run4 = await run_hackathon_demo(
+            session_factory=session_factory,
+            settings=test_settings,
+            approve_scenario_c=False,
+            use_llm=True,
+            llm_http_client=mock_http_3,
+            reuse_existing=True,
+        )
+    finally:
+        await mock_http_3.aclose()
+
+    assert run4.reuse_summary is not None
+    assert run4.reuse_summary["agent_reused"] is False
+    assert run4.reuse_summary["agent_id"] != str(active_id_before)
+    assert run4.reuse_summary["agent_id"] != str(disabled_groq.id)
+    assert run4.reuse_summary["agents_before"] == 3
+    assert run4.reuse_summary["agents_after"] == 4
 
 
 @pytest.mark.asyncio

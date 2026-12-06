@@ -50,6 +50,11 @@ def test_alembic_upgrade_and_downgrade_on_isolated_db(tmp_path: Path) -> None:
             "execution_idempotency",
             "alembic_version",
         } <= tables
+        inspector = inspect(sync_engine)
+        agent_columns = {col["name"] for col in inspector.get_columns("agents")}
+        agent_indexes = {idx["name"] for idx in inspector.get_indexes("agents")}
+        assert "archived_at" in agent_columns
+        assert "ix_agents_archived_at" in agent_indexes
     finally:
         sync_engine.dispose()
 
@@ -85,4 +90,6 @@ def test_alembic_offline_postgresql_ddl_generation() -> None:
     assert "CREATE TABLE verification_records" in ddl
     assert "CREATE TABLE mock_emails" in ddl
     assert "CREATE TABLE demo_invoices" in ddl
+    assert "archived_at" in ddl
+    assert "ix_agents_archived_at" in ddl
     assert "JSONB" in ddl
