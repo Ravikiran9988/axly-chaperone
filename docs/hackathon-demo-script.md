@@ -285,11 +285,19 @@ When you have an OpenAI-compatible API key (`CHAPERONE_LLM_API_KEY` or `OPENAI_A
 
    *(Optional per-session override in PowerShell: set `$env:CHAPERONE_LLM_API_KEY`, `$env:CHAPERONE_LLM_BASE_URL`, or `$env:CHAPERONE_LLM_MODEL` before running.)*
 
-To seed the running PostgreSQL database and leave Scenario C (`finance@company.com`) **`PENDING`** for live UI approval in `http://localhost:5173/approvals` (best run once on a freshly migrated database):
+To seed a fresh migrated PostgreSQL database and leave Scenario C (`finance@company.com`) **`PENDING`** for live UI approval in `http://localhost:5173/approvals`:
 
 ```powershell
 python -m app.demo.hackathon_demo --seed-live --mode llm
 ```
+
+If your PostgreSQL database (for example, an existing Neon `neondb` instance) is **already migrated and seeded** with existing tools (`file_tool`, `email_tool`, `database_tool`), global `DENY` rules, and append-only `audit_events`, add `--reuse-existing` (never combine with `--reset`):
+
+```powershell
+python -m app.demo.hackathon_demo --seed-live --mode llm --reuse-existing
+```
+
+This reuses existing tools and global `DENY` policies, registers a dedicated uniquely named Groq demo agent (`groq-demo-agent-...`) with its own agent-scoped policies, preserves all existing records and audit history, appends new hash-chained audit events, and leaves a new Scenario C approval request `PENDING` for live review.
 
 **Expected telemetry markers in JSON output:**
 - `"execution_mode": "real_llm"` (contrast with `--mode fallback`, which outputs `"execution_mode": "scripted_fallback"` and runs deterministic local calls without contacting an LLM)

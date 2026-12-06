@@ -1,0 +1,3 @@
+AXLY Chaperone Phase 2 Project Notes:
+- Every agent tool request passes through deterministic policy evaluation.
+- Outbound actions require human administrator approval.

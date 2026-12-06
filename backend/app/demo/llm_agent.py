@@ -92,6 +92,7 @@ async def run_real_llm_mcp_demo(
     llm_config: LlmEnvConfig,
     http_client: httpx.AsyncClient | None = None,
     max_turns: int = 8,
+    correlation_prefix: str = "demo-llm",
 ) -> LlmLoopResult:
     """Drive MCP tool calls using a real OpenAI-compatible chat completions API.
 
@@ -166,7 +167,7 @@ async def run_real_llm_mcp_demo(
                 if not isinstance(nested_args, dict):
                     nested_args = {}
 
-                cid = f"demo-llm-t{turn}-{idx}"
+                cid = f"{correlation_prefix}-t{turn}-{idx}"
                 outcome = await mcp_client.call_tool(
                     tool_name=tool_name,
                     action=action,

@@ -373,6 +373,10 @@ Then run the demo from `backend/` (with `.venv` activated):
 # Real LLM mode: reads backend/.env (or OS/PowerShell overrides) and runs live tool calls
 python -m app.demo.hackathon_demo --mode llm
 
+# Reuse an already initialized/seeded PostgreSQL database (e.g. Neon) without resetting it,
+# registering a unique demo agent + agent policies and leaving Scenario C PENDING for UI review:
+python -m app.demo.hackathon_demo --seed-live --mode llm --reuse-existing
+
 # Optional: override backend/.env values for a single PowerShell session
 $env:CHAPERONE_LLM_MODEL = "gpt-4o-mini"
 python -m app.demo.hackathon_demo --mode llm

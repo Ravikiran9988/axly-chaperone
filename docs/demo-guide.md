@@ -64,7 +64,15 @@ To seed the configured `CHAPERONE_DATABASE_URL` once on a fresh migrated databas
 python -m app.demo.hackathon_demo --seed-live --mode fallback
 ~~~
 
-> **PostgreSQL Append-Only Note:** Migration `0005_audit_append_only` enforces PostgreSQL triggers rejecting `DELETE` on `audit_events`. Passing `--reset` on a PostgreSQL database that already contains audit events will intentionally fail with `audit_events is append-only`. For repeated isolated runs, omit `--seed-live`, or reset a local development database by recreating the database and running `alembic upgrade head`.
+To run the real LLM demo against an **already initialized and seeded PostgreSQL database** (such as an existing Neon database with `0005_audit_append_only`, existing tools, global `DENY` policies, and append-only `audit_events`) **without** resetting or duplicating tools/global rules:
+
+~~~powershell
+python -m app.demo.hackathon_demo --seed-live --mode llm --reuse-existing
+~~~
+
+`--reuse-existing` cannot be combined with `--reset`. It reuses existing enabled `file_tool`, `email_tool`, and `database_tool` registrations and global `DENY` policies, registers a fresh uniquely named demo agent (`groq-demo-agent-...`) with a new out-of-band MCP key and agent-specific policies if missing, leaves Scenario C `PENDING` for live UI approval, and appends new events sequentially onto the existing SHA-256 audit hash chain.
+
+> **PostgreSQL Append-Only Note:** Migration `0005_audit_append_only` enforces PostgreSQL triggers rejecting `DELETE` on `audit_events`. Passing `--reset` on a PostgreSQL database that already contains audit events will intentionally fail with `audit_events is append-only`. For repeated runs against an already-seeded PostgreSQL database, pass `--reuse-existing` (without `--reset`); for isolated local runs without database persistence, omit `--seed-live`.
 
 ## What `hackathon_demo.py` Demonstrates
 
