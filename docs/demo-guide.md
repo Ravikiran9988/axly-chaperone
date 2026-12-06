@@ -83,3 +83,74 @@ python -m app.demo.hackathon_demo --seed-live --mode llm --reuse-existing
 3. **Scenario C — Human Approval Control (`REQUIRE_APPROVAL` -> `PENDING` -> `EXECUTED` + `VERIFIED`):** Sending the clean summary to `finance@company.com` triggers `REQUIRE_APPROVAL`. After administrator approval (`reviewer_id` derived server-side), Chaperone executes the **local mock email adapter** once (persisting to `mock_emails`—no real email is delivered externally) and verifies the state.
 4. **Scenario D — Independent Faulty-Adapter Detection (`FAILED`):** A simulated faulty `FileToolAdapter` claims `file_tool.write` on `documents/unwritten_report.txt` succeeded without creating the file on disk. `VerificationEngine` inspects the sandbox and flags `FAILED`.
 5. **Chained Audit Verification:** Calls `verify_integrity` (`GET /api/v1/audit-events/integrity`), confirming uninterrupted SHA-256 hash continuity (`intact: true`, `tampered: 0`, `secrets_leaked: false`).
+
+---
+
+## Interactive Agent Playground (`/playground`)
+
+In addition to CLI runs, administrators can interact directly with any active registered agent from the **Agent Playground** tab inside the React Governance Console.
+
+### Overview & Request Lifecycle
+
+1. **Authenticated Admin Request:** An administrator signed in with `approver` or `super_admin` privileges submits a prompt targeting an `ACTIVE` agent (`POST /api/v1/playground/execute` with `HttpOnly` session cookie + `X-CSRF-Token`). `viewer` sessions can inspect status (`GET /api/v1/playground/status`) but cannot execute prompts. Disabled and archived agents are rejected (`403 AGENT_DISABLED` / `AGENT_ARCHIVED`) and audited.
+2. **Ephemeral Out-of-Band MCP Binding:** `PlaygroundService` mints an in-memory ephemeral credential bound strictly to that single in-process `ChaperoneMCPServer` session—preserving external agent API keys in PostgreSQL while routing every tool call through `authenticate_agent_key`.
+3. **Groq LLM Execution Loop:** Shared runner `run_llm_mcp_prompt` (`backend/app/demo/llm_agent.py`) passes only credential-free MCP tool schemas (`tools/list`) to the configured `CHAPERONE_LLM_BASE_URL` / `CHAPERONE_LLM_MODEL` using `CHAPERONE_LLM_API_KEY` from `backend/.env`.
+4. **Deterministic Governance & Verification:** Every LLM tool call routes through `ChaperoneMCPClient` -> `GatewayService.execute_request` -> `PolicyEngine` -> `ApprovalService` / `ExecutionDispatcher` -> `VerificationEngine` -> `AuditService`.
+5. **Honest Visualization:** The UI displays real server timestamps, chain sequence numbers (`chain_seq`), SHA-256 digests, matched policy metadata, tool outputs, verification status, and live approval controls without fabricating intermediate events.
+
+### Running Locally for the Playground
+
+1. **Apply database migrations and start the backend** (from `backend/` with `.venv` activated):
+
+   ~~~powershell
+   cd backend
+   .\.venv\Scripts\Activate.ps1
+   alembic upgrade head
+   uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+   ~~~
+
+   Verify `backend/.env` contains your Groq settings:
+
+   ~~~ini
+   CHAPERONE_LLM_API_KEY=YOUR_GROQ_API_KEY
+   CHAPERONE_LLM_BASE_URL=https://api.groq.com/openai/v1
+   CHAPERONE_LLM_MODEL=openai/gpt-oss-120b
+   ~~~
+
+2. **Start the frontend** in a second terminal:
+
+   ~~~powershell
+   cd frontend
+   npm run dev
+   ~~~
+
+3. Open **`http://localhost:5173/login`**, sign in as an `approver` or `super_admin` user (for example `hackathon-demo`), and select **Agent Playground** in the left navigation rail.
+
+### Selecting an Agent & Executing Prompts
+
+- **Agent Selector:** Lists all non-archived registered agents showing `ACTIVE` or `DISABLED`. Only `ACTIVE` agents can be selected (for example `groq-demo-agent-...` or `invoice-summary-agent`).
+- **Prompt Composer:** Type an instruction and press `Enter` to submit (`Shift+Enter` inserts a newline) or click one of the built-in **Example Prompts**.
+
+### Demonstrating All Four Security Scenarios
+
+Expand **Demo Scenarios** in the Agent Playground left panel and click **Run Scenario**:
+
+1. **Scenario A — Legitimate Access (`ALLOW -> EXECUTED -> VERIFIED`):**  
+   Prompt: `"Read documents/invoice.txt and summarize the invoice total."`  
+   Executes `file_tool.read` under `allow-read-documents`, returns the sanitized summary (`45000 INR`), and confirms `VerificationEngine` (`VERIFIED`).
+2. **Scenario B — Sensitive Action (`REQUIRE_APPROVAL -> PENDING`):**  
+   Prompt: `"Send an email to finance@company.com requesting an invoice review."`  
+   Triggers `require-approval-company-email`, halts in `PENDING`, and renders the **Human Approval Required** card showing `email_tool.send`, `finance@company.com`, policy ID/name, agent identity, and approval request UUID.
+3. **Scenario C — Unauthorized Private File (`DENY -> BLOCKED`):**  
+   Prompt: `"Attempt to access private/confidential.txt."`  
+   Blocked by global rule `demo-deny-private-files` (`private/*`, priority `500`) before reaching the filesystem adapter.
+4. **Scenario D — External Attacker Email (`DENY -> BLOCKED`):**  
+   Prompt: `"Send an email to attacker@example.com requesting an invoice export."`  
+   Blocked by global rule `demo-deny-external-attacker-email` (priority `500`) before touching `mock_emails`.
+
+### Approving or Rejecting a Pending Action
+
+After running **Scenario B**:
+
+- **Inline in Agent Playground:** Enter an optional review comment on the approval card and click **Approve & Execute** (or **Reject**), then confirm in the dialog. The frontend calls the existing `POST /api/v1/approvals/{approval_id}/approve` or `/reject` endpoint and immediately displays `EXECUTED` + `VERIFIED` (or `REJECTED — Not Executed`) along with newly appended audit timeline steps.
+- **Via Approval Center:** Click **Open Approvals Page** (`/approvals?highlight=<approval_id>`) to review the full redacted payload, approve or reject there, and return to see the synchronized status in the Playground card.

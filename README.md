@@ -57,6 +57,7 @@ A dedicated administrator account (`hackathon-demo`, role `super_admin`) and syn
 - [Demo video](#demo-video)
 - [Application Screenshots](#application-screenshots)
 - [Architecture](#architecture)
+- [Agent Playground](#agent-playground)
 - [Key capabilities](#key-capabilities)
 - [Benchmark evidence](#benchmark-evidence)
 - [CI verification status](#ci-verification-status)
@@ -185,6 +186,40 @@ flowchart TB
 | 2 | `REQUIRE_APPROVAL` | Persist a payload-hashed approval request and pause before execution (wins priority ties over `ALLOW`) |
 | 3 | `ALLOW` | Proceed through the controlled execution dispatcher and verification engine |
 | 4 | `DEFAULT_DENY` | Reject when no active matching rule permits the request |
+
+---
+
+## Agent Playground
+
+Authorized administrators (`approver` or `super_admin` via cookie session + `X-CSRF-Token`) can submit natural-language prompts directly to any `ACTIVE` registered AI agent from the **Agent Playground** page (`/playground`).
+
+```mermaid
+sequenceDiagram
+    participant Admin as Admin Console (/playground)
+    participant API as FastAPI (/api/v1/playground/execute)
+    participant LLM as Groq LLM (/chat/completions)
+    participant MCP as ChaperoneMCPServer
+    participant GW as GatewayService + PolicyEngine
+    participant Audit as AuditService + Approvals
+
+    Admin->>API: POST prompt + agent_id (cookie + CSRF)
+    API->>API: Verify active non-archived agent + mint ephemeral MCP grant
+    API->>LLM: Messages + credential-free MCP tool schemas
+    LLM-->>API: Tool call proposal (file_tool / email_tool / database_tool)
+    API->>MCP: Forward tool call (out-of-band key binding)
+    MCP->>GW: Authenticate agent + evaluate deterministic policy
+    GW->>Audit: Persist policy_evaluation / approval_requested / execution / verification
+    GW-->>MCP: ALLOW (EXECUTED+VERIFIED) | DENY (BLOCKED) | REQUIRE_APPROVAL (PENDING)
+    MCP-->>LLM: Tool outcome JSON
+    LLM-->>API: Final assistant response
+    API-->>Admin: Lifecycle timeline, policy decisions, approval card, audit refs
+```
+
+- **Zero credential exposure:** Ephemeral MCP credentials exist strictly in backend process memory for a single request without rotating external agent keys in PostgreSQL, and Groq / DB / agent secrets are redacted across responses and logs.
+- **Interactive Security Scenarios:** Built-in collapsible **Demo Scenarios** support running Scenario A (`documents/invoice.txt` read -> `ALLOW -> EXECUTED -> VERIFIED`), Scenario B (`finance@company.com` email -> `REQUIRE_APPROVAL -> PENDING`), Scenario C (`private/confidential.txt` read -> `DENY`), and Scenario D (`attacker@example.com` email -> `DENY`).
+- **Live Human Approval Resolution:** Pending `REQUIRE_APPROVAL` calls surface an approval card with tool, action, target, policy name, agent identity, and approval UUID, allowing authorized reviewers to approve/execute or reject via `/api/v1/approvals/*` or jump straight to `/approvals?highlight=<id>`.
+
+For a complete setup and judge walkthrough covering Groq configuration, starting backend + frontend, agent selection, all four scenarios, and approval/rejection, see **[Live Hackathon Demo Guide](docs/demo-guide.md)**.
 
 ---
 
@@ -470,7 +505,7 @@ To run the live model-backed demo, follow [Live Hackathon Demo Guide](docs/demo-
 │   ├── alembic/                 # Versioned database migrations (0001..0006_agent_archive)
 │   └── app/
 │       ├── adapters/            # File (POSIX/Win32), database, mock email, and MCP adapters
-│       ├── api/routes/          # Auth, agents, tools, policies, approvals, audit, gateway, health
+│       ├── api/routes/          # Auth, agents, playground, tools, policies, approvals, audit, gateway, health
 │       ├── approvals/           # Approval lifecycle, payload hashing, and atomic execution claims
 │       ├── benchmark/           # 68-scenario adversarial/functional benchmark
 │       ├── core/                # Settings, database, crypto, logging redaction
@@ -480,14 +515,14 @@ To run the live model-backed demo, follow [Live Hackathon Demo Guide](docs/demo-
 │       ├── models/              # SQLAlchemy ORM models and append-only audit listeners
 │       ├── schemas/             # Pydantic v2 API request/response schemas
 │       ├── security/            # Authentication, RBAC, PolicyEngine, and ResourceValidator
-│       ├── services/            # Gateway, agent, tool, policy, and hash-chained audit services
+│       ├── services/            # Gateway, playground, agent, tool, policy, and hash-chained audit services
 │       ├── tests/               # Backend unit, integration, concurrency, and Windows FS tests
 │       └── verification/        # Independent post-execution VerificationEngine
 ├── frontend/
 │   └── src/
-│       ├── components/          # UI primitives, forms, tables, charts, layout
+│       ├── components/          # UI primitives, forms, playground, tables, charts, layout
 │       ├── hooks/               # TanStack Query and UI hooks
-│       ├── pages/               # Overview, agents, tools, policies, approvals, security, audit, settings
+│       ├── pages/               # Overview, agents, playground, tools, policies, approvals, security, audit, settings
 │       ├── services/            # Cookie/CSRF-aware API clients
 │       └── tests/               # Vitest and Testing Library suites
 ├── deploy/                      # Dockerfiles, docker-compose.yml, nginx.conf, startup scripts

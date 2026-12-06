@@ -9,6 +9,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Terminal,
   Wrench,
   X,
 } from 'lucide-react';
@@ -19,6 +20,7 @@ import { cn } from '../../utils/cn';
 const NAV_ITEMS = [
   { to: '/overview', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/agents', label: 'Agents', icon: Bot },
+  { to: '/playground', label: 'Agent Playground', icon: Terminal },
   { to: '/tools', label: 'Tools', icon: Wrench },
   { to: '/policies', label: 'Policies', icon: ShieldCheck },
   { to: '/approvals', label: 'Approvals', icon: CheckSquare, showBadge: true },

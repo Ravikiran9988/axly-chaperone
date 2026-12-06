@@ -6,6 +6,7 @@ import { Login } from '../pages/Login';
 import { Overview } from '../pages/Overview';
 import { Agents } from '../pages/Agents';
 import { AgentDetails } from '../pages/AgentDetails';
+import { AgentPlayground } from '../pages/AgentPlayground';
 import { Tools } from '../pages/Tools';
 import { Policies } from '../pages/Policies';
 import { Approvals } from '../pages/Approvals';
@@ -59,6 +60,20 @@ export function AppRouter() {
             ]}
           >
             <AgentDetails />
+          </ProtectedPage>
+        }
+      />
+      <Route
+        path="/playground"
+        element={
+          <ProtectedPage
+            title="Agent Playground"
+            breadcrumbs={[
+              { label: 'Overview', to: '/overview' },
+              { label: 'Agent Playground' },
+            ]}
+          >
+            <AgentPlayground />
           </ProtectedPage>
         }
       />

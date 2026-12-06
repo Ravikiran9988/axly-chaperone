@@ -183,6 +183,7 @@ async def authenticate_agent_key(
     *,
     session: AsyncSession,
     settings: Settings,
+    ephemeral_grants: dict[str, tuple[UUID, str]] | None = None,
 ) -> AgentAuthResult:
     """Verify an agent's X-Agent-Key credential without leaking timing or existence."""
     if not raw_key or not raw_key.strip():
@@ -205,26 +206,47 @@ async def authenticate_agent_key(
         )
 
     key_id, _ = parsed
-    stmt = select(Agent).where(Agent.key_id == key_id)
-    result = await session.execute(stmt)
-    agent = result.scalar_one_or_none()
+    stripped_key = raw_key.strip()
+    grant = ephemeral_grants.get(key_id) if ephemeral_grants is not None else None
+    if grant is not None:
+        grant_agent_id, grant_hash = grant
+        if not verify_api_key(stripped_key, grant_hash, pepper=pepper):
+            return AgentAuthResult(
+                authenticated=False,
+                agent=None,
+                verification_status=VerificationStatus.INVALID_CREDENTIALS,
+                failure_reason="Invalid agent API key.",
+            )
+        stmt = select(Agent).where(Agent.id == grant_agent_id)
+        agent = (await session.execute(stmt)).scalar_one_or_none()
+        if agent is None:
+            return AgentAuthResult(
+                authenticated=False,
+                agent=None,
+                verification_status=VerificationStatus.INVALID_CREDENTIALS,
+                failure_reason="Invalid agent API key.",
+            )
+    else:
+        stmt = select(Agent).where(Agent.key_id == key_id)
+        result = await session.execute(stmt)
+        agent = result.scalar_one_or_none()
 
-    if agent is None:
-        dummy_verify_api_key(iterations=settings.api_key_hash_iterations, pepper=pepper)
-        return AgentAuthResult(
-            authenticated=False,
-            agent=None,
-            verification_status=VerificationStatus.INVALID_CREDENTIALS,
-            failure_reason="Invalid agent API key.",
-        )
+        if agent is None:
+            dummy_verify_api_key(iterations=settings.api_key_hash_iterations, pepper=pepper)
+            return AgentAuthResult(
+                authenticated=False,
+                agent=None,
+                verification_status=VerificationStatus.INVALID_CREDENTIALS,
+                failure_reason="Invalid agent API key.",
+            )
 
-    if not verify_api_key(raw_key.strip(), agent.api_key_hash, pepper=pepper):
-        return AgentAuthResult(
-            authenticated=False,
-            agent=None,
-            verification_status=VerificationStatus.INVALID_CREDENTIALS,
-            failure_reason="Invalid agent API key.",
-        )
+        if not verify_api_key(stripped_key, agent.api_key_hash, pepper=pepper):
+            return AgentAuthResult(
+                authenticated=False,
+                agent=None,
+                verification_status=VerificationStatus.INVALID_CREDENTIALS,
+                failure_reason="Invalid agent API key.",
+            )
 
     if agent.archived_at is not None:
         return AgentAuthResult(

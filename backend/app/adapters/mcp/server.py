@@ -92,6 +92,7 @@ def create_chaperone_mcp_server(
     gateway_service: GatewayService | None = None,
     bound_agent_key: str | None = None,
     credential_provider: Callable[[ServerRequestContext[Any]], str | None] | None = None,
+    ephemeral_grants: dict[str, tuple[uuid.UUID, str]] | None = None,
 ) -> Server[Any]:
     """Create an MCP Server whose calls authenticate strictly out-of-band (never in tool args)."""
     gateway = gateway_service or GatewayService()
@@ -158,6 +159,7 @@ def create_chaperone_mcp_server(
                 presented_key,
                 session=session,
                 settings=settings,
+                ephemeral_grants=ephemeral_grants,
             )
             if not auth_result.authenticated or auth_result.agent is None:
                 try:
