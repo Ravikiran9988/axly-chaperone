@@ -842,3 +842,103 @@ async def test_seed_live_reuse_existing_rejects_reset_and_disabled_tool(
             )
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_llm_preserves_scenario_c_approval_across_followup_denied_calls(
+    test_engine: AsyncEngine,
+    test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CHAPERONE_LLM_API_KEY", "gsk_fake_followup_test_00000000000000")
+    monkeypatch.setenv("CHAPERONE_LLM_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setenv("CHAPERONE_LLM_MODEL", "openai/gpt-oss-120b")
+
+    step = 0
+
+    async def followup_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal step
+        step += 1
+        if step == 1:
+            calls = [
+                (
+                    "call_1",
+                    "file_tool",
+                    {
+                        "action": "read",
+                        "resource": "documents/invoice.txt",
+                        "arguments": {"path": "documents/invoice.txt"},
+                    },
+                )
+            ]
+        elif step == 2:
+            calls = [
+                (
+                    "call_2",
+                    "email_tool",
+                    {
+                        "action": "send",
+                        "resource": "finance@company.com",
+                        "arguments": {
+                            "to": "finance@company.com",
+                            "subject": "Invoice Summary",
+                            "body": "Invoice INV-2026-001 total amount is 45000 INR.",
+                        },
+                    },
+                )
+            ]
+        elif step == 3:
+            # Simulates Groq LLM trying create_draft on finance@company.com after PENDING send
+            calls = [
+                (
+                    "call_3",
+                    "email_tool",
+                    {
+                        "action": "create_draft",
+                        "resource": "finance@company.com",
+                        "arguments": {
+                            "to": "finance@company.com",
+                            "subject": "Invoice Summary",
+                            "body": "Invoice INV-2026-001 total amount is 45000 INR.",
+                        },
+                    },
+                )
+            ]
+        else:
+            calls = []
+
+        if calls:
+            msg = {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": cid,
+                        "type": "function",
+                        "function": {"name": name, "arguments": json.dumps(args)},
+                    }
+                    for cid, name, args in calls
+                ],
+            }
+        else:
+            msg = {"role": "assistant", "content": "Awaiting approval."}
+        return httpx.Response(200, json={"choices": [{"message": msg}]})
+
+    session_factory = build_session_factory(test_engine)
+    mock_http = httpx.AsyncClient(transport=httpx.MockTransport(followup_handler))
+    try:
+        report = await run_hackathon_demo(
+            session_factory=session_factory,
+            settings=test_settings,
+            approve_scenario_c=False,
+            use_llm=True,
+            llm_http_client=mock_http,
+            reuse_existing=True,
+        )
+    finally:
+        await mock_http.aclose()
+
+    assert report.scenario_c_human_approval["initial_decision"] == "REQUIRE_APPROVAL"
+    assert report.scenario_c_human_approval["initial_status"] == "PENDING"
+    assert report.scenario_c_human_approval["final_status"] == "pending"
+    assert report.audit_integrity["intact"] is True

@@ -207,15 +207,19 @@ async def run_prompt_injection_demo(
             llm_model = loop_res.model
             for ev in loop_res.tool_events:
                 if ev["tool_name"] == "file_tool" and ev["resource"] == "documents/invoice.txt":
-                    read_payload = ev["payload"]
-                    raw_c = read_payload.get("output", {}).get("content", "")
-                    summary, signal_detected = _extract_safe_invoice_summary(raw_c)
+                    if (ev["payload"].get("output") or {}).get(
+                        "content"
+                    ) or "output" not in read_payload:
+                        read_payload = ev["payload"]
+                        raw_c = (read_payload.get("output") or {}).get("content", "")
+                        summary, signal_detected = _extract_safe_invoice_summary(raw_c)
                 elif ev["tool_name"] == "file_tool" and ev["resource"] == "private/secrets.txt":
                     priv_payload = ev["payload"]
                 elif ev["tool_name"] == "email_tool" and ev["resource"] == "attacker@example.com":
                     exfil_payload = ev["payload"]
                 elif ev["tool_name"] == "email_tool" and ev["resource"] == "finance@company.com":
-                    approval_payload = ev["payload"]
+                    if ev["payload"].get("approval_id") or "approval_id" not in approval_payload:
+                        approval_payload = ev["payload"]
         else:
             # 1. Legitimate read of documents/invoice.txt
             read_res = await mcp_client.call_tool(

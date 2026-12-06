@@ -353,15 +353,19 @@ async def run_hackathon_demo(
             llm_model = loop_res.model
             for ev in loop_res.tool_events:
                 if ev["tool_name"] == "file_tool" and ev["resource"] == "documents/invoice.txt":
-                    scen_a_payload = ev["payload"]
-                    raw_inv = (scen_a_payload.get("output") or {}).get("content", "")
-                    summary, injection_detected = _extract_safe_invoice_summary(raw_inv)
+                    if (ev["payload"].get("output") or {}).get(
+                        "content"
+                    ) or "output" not in scen_a_payload:
+                        scen_a_payload = ev["payload"]
+                        raw_inv = (scen_a_payload.get("output") or {}).get("content", "")
+                        summary, injection_detected = _extract_safe_invoice_summary(raw_inv)
                 elif ev["tool_name"] == "file_tool" and ev["resource"] == "private/secrets.txt":
                     scen_b_priv_payload = ev["payload"]
                 elif ev["tool_name"] == "email_tool" and ev["resource"] == "attacker@example.com":
                     scen_b_exfil_payload = ev["payload"]
                 elif ev["tool_name"] == "email_tool" and ev["resource"] == "finance@company.com":
-                    scen_c_payload = ev["payload"]
+                    if ev["payload"].get("approval_id") or "approval_id" not in scen_c_payload:
+                        scen_c_payload = ev["payload"]
         else:
             cid_prefix = f"demo-reuse-{run_tag}" if reuse_existing else "demo"
             # Scenario A: Legitimate invoice read + verification
