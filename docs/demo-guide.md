@@ -8,8 +8,31 @@ Chaperone provides an end-to-end 4-scenario adversarial demonstration (`backend/
 
 Both demo modules tag telemetry output explicitly with `execution_mode`:
 
-- **`real_llm`:** Runs an OpenAI-compatible `/chat/completions` multi-turn tool-calling loop (`backend/app/demo/llm_agent.py`) exclusively over `ChaperoneMCPClient` (`tools/list` contains **zero** credentials; `ChaperoneMCPServer` binds agent auth out-of-band).
-- **`scripted_fallback`:** Deterministic local scenario runner requiring zero external network access or API billing. Fallback output is scripted and deterministic—never present it as live LLM reasoning.
+- **`real_llm` (`--mode llm`):** Calls a real OpenAI-compatible `/chat/completions` multi-turn tool-calling loop (`backend/app/demo/llm_agent.py`) exclusively over `ChaperoneMCPClient` (`tools/list` contains **zero** credentials; `ChaperoneMCPServer` binds agent auth out-of-band).
+- **`scripted_fallback` (`--mode fallback`):** Deterministic local scenario runner requiring zero external network access, `.env` LLM secrets, or API billing. Fallback output is scripted and deterministic—it does **not** perform real LLM reasoning and must never be presented as live LLM output.
+
+### Configuring `backend/.env` for an OpenAI-Compatible Provider
+
+1. Install or update backend dependencies (which include `python-dotenv`) from `backend/`:
+
+   ~~~powershell
+   cd backend
+   .\.venv\Scripts\Activate.ps1
+   python -m pip install -r requirements-dev.txt
+   ~~~
+
+2. Configure your LLM provider once in `backend/.env` (resolved relative to the `backend/` directory regardless of your current working directory; see `backend/.env.example`):
+
+   ~~~ini
+   # Groq LLM Configuration (OpenAI-compatible)
+   CHAPERONE_LLM_API_KEY=YOUR_GROQ_API_KEY
+   CHAPERONE_LLM_BASE_URL=https://api.groq.com/openai/v1
+   CHAPERONE_LLM_MODEL=openai/gpt-oss-120b
+   ~~~
+
+   Alternatively, omit `CHAPERONE_LLM_BASE_URL` and `CHAPERONE_LLM_MODEL` to use the default OpenAI-compatible values (`https://api.openai.com/v1` and `gpt-4o-mini`). Legacy `OPENAI_API_KEY` and `OPENAI_BASE_URL` environment variables remain supported as fallbacks when `CHAPERONE_LLM_*` variables are unset.
+
+3. **Precedence:** `llm_agent.py` loads `backend/.env` with `override=False`, so any variable explicitly exported in PowerShell/OS environment variables overrides `backend/.env`. Never commit `backend/.env` or real API keys to Git.
 
 ### Running via CLI
 
@@ -19,16 +42,19 @@ From `backend/` with the Python 3.12+ virtual environment activated (`.\.venv\Sc
 cd backend
 .\.venv\Scripts\Activate.ps1
 
-# Require live OpenAI-compatible LLM (fails loudly if API key is unset)
+# Require live OpenAI-compatible LLM (reads backend/.env automatically; fails loudly if API key is unset)
+python -m app.demo.hackathon_demo --mode llm
+
+# Optional: override backend/.env for the current PowerShell session only
 $env:CHAPERONE_LLM_API_KEY = "YOUR_API_KEY"
 $env:CHAPERONE_LLM_BASE_URL = "https://api.openai.com/v1"   # Optional override
 $env:CHAPERONE_LLM_MODEL = "gpt-4o-mini"                    # Optional override
 python -m app.demo.hackathon_demo --mode llm
 
-# Force deterministic offline scripted fallback
+# Force deterministic offline scripted fallback (never loads or calls external LLM)
 python -m app.demo.hackathon_demo --mode fallback
 
-# Default (--mode auto): uses real LLM if CHAPERONE_LLM_API_KEY / OPENAI_API_KEY is set, else scripted_fallback
+# Default (--mode auto): uses real LLM if backend/.env or OS env sets an API key, else scripted_fallback
 python -m app.demo.hackathon_demo --mode auto
 ~~~
 

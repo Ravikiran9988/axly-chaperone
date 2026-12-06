@@ -346,12 +346,34 @@ Open **`http://localhost:5173`** and sign in with your provisioned administrator
 
 The 4-scenario demo (`backend/app/demo/hackathon_demo.py`) demonstrates legitimate invoice reading, indirect prompt-injection blocking (`private/secrets.txt` and `attacker@example.com`), human approval for `finance@company.com` (local mock email), independent verification catching a faulty adapter, and hash-chain audit integrity.
 
-Run from `backend/` (with `.venv` activated):
+First, install/update dependencies from `backend/` (with `.venv` activated):
 
 ~~~powershell
-# Real LLM mode (recommended when credentials are available): requires an OpenAI-compatible API key
-$env:CHAPERONE_LLM_API_KEY = "YOUR_API_KEY"
-$env:CHAPERONE_LLM_BASE_URL = "https://api.openai.com/v1"
+cd backend
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
+~~~
+
+To run **real LLM mode** without re-entering keys in PowerShell, configure an OpenAI-compatible provider once in `backend/.env` (resolved automatically relative to `backend/`, with `override=False` so explicit PowerShell/OS environment variables still take precedence):
+
+~~~ini
+# Example: Groq OpenAI-compatible configuration in backend/.env
+CHAPERONE_LLM_API_KEY=YOUR_GROQ_API_KEY
+CHAPERONE_LLM_BASE_URL=https://api.groq.com/openai/v1
+CHAPERONE_LLM_MODEL=openai/gpt-oss-120b
+
+# Alternative default OpenAI-compatible values (used as defaults when omitted):
+# CHAPERONE_LLM_BASE_URL=https://api.openai.com/v1
+# CHAPERONE_LLM_MODEL=gpt-4o-mini
+~~~
+
+Then run the demo from `backend/` (with `.venv` activated):
+
+~~~powershell
+# Real LLM mode: reads backend/.env (or OS/PowerShell overrides) and runs live tool calls
+python -m app.demo.hackathon_demo --mode llm
+
+# Optional: override backend/.env values for a single PowerShell session
 $env:CHAPERONE_LLM_MODEL = "gpt-4o-mini"
 python -m app.demo.hackathon_demo --mode llm
 
@@ -362,7 +384,7 @@ python -m app.demo.hackathon_demo --mode fallback
 python -m app.demo.hackathon_demo --mode auto
 ~~~
 
-- **Fallback transparency:** `--mode fallback` outputs `"execution_mode": "scripted_fallback"` and simulates deterministic tool calls locally rather than real LLM reasoning.
+- **Real LLM vs. scripted fallback:** `--mode llm` (`"execution_mode": "real_llm"`) calls the configured OpenAI-compatible `/chat/completions` endpoint so the model chooses MCP tool calls; `--mode fallback` (`"execution_mode": "scripted_fallback"`) simulates deterministic local tool calls without contacting an external LLM.
 - **Email simulation:** `email_tool` records simulated drafts/sends in `mock_emails`; no external emails are ever transmitted.
 - **3–4 minute presenter guide:** See [docs/hackathon-demo-script.md](docs/hackathon-demo-script.md).
 
@@ -411,16 +433,16 @@ AXLY Chaperone includes an optional real-LLM demonstration driver. The model is 
 - **Endpoint:** Configurable through `CHAPERONE_LLM_BASE_URL` (defaults to `https://api.openai.com/v1`).
 - **HTTP client:** HTTPX (async).
 - **Agent tool interface:** MCP Python SDK, with model-selected tool calls executed through `ChaperoneMCPClient`.
-- **Credential handling:** LLM API credentials are read from environment variables. Agent authentication is bound out of band; the model receives credential-free tool schemas.
+- **Credential handling:** LLM API credentials are loaded from `backend/.env` (via `python-dotenv` with `override=False`) or explicit OS environment variables (supporting `CHAPERONE_LLM_API_KEY` / `OPENAI_API_KEY` and `CHAPERONE_LLM_BASE_URL` / `OPENAI_BASE_URL`). Agent authentication is bound out of band; the model receives credential-free tool schemas.
 - **Execution modes:** `--mode llm` requires a configured compatible model endpoint and API key; `--mode fallback` runs the deterministic scripted demonstration without making LLM calls.
 
-To run the live model-backed demo, follow [Live Hackathon Demo Guide](docs/demo-guide.md). Configure `CHAPERONE_LLM_API_KEY`, `CHAPERONE_LLM_BASE_URL`, and `CHAPERONE_LLM_MODEL` in your local shell; **never commit API keys or place them in README**.
+To run the live model-backed demo, follow [Live Hackathon Demo Guide](docs/demo-guide.md). Configure `CHAPERONE_LLM_API_KEY`, `CHAPERONE_LLM_BASE_URL`, and `CHAPERONE_LLM_MODEL` in `backend/.env` (or override them in your local shell); **never commit `.env` files, API keys, or place secrets in README**.
 
 ### Core libraries
 
 | Area | Libraries |
 |---|---|
-| Backend and API | FastAPI, Pydantic v2, SQLAlchemy (async), asyncpg, Alembic |
+| Backend and API | FastAPI, Pydantic v2, SQLAlchemy (async), asyncpg, Alembic, python-dotenv |
 | Agent integration | MCP Python SDK, HTTPX |
 | Frontend | React, Vite, Tailwind CSS, React Router, TanStack Query, Axios |
 | UI and data visualization | Lucide React, Recharts, React Hook Form, Zod |

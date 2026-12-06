@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
 import pytest
@@ -18,6 +18,31 @@ from app.core.database import Base, build_engine, build_session_factory
 from app.main import create_app
 
 TEST_ADMIN_KEY = "axly_adm_test_admin_key_0123456789abcdef_secure"
+_LLM_ENV_VARS = (
+    "CHAPERONE_LLM_API_KEY",
+    "CHAPERONE_LLM_BASE_URL",
+    "CHAPERONE_LLM_MODEL",
+    "OPENAI_API_KEY",
+    "OPENAI_BASE_URL",
+)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_llm_dotenv_and_env(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[None]:
+    """Keep tests isolated from developer backend/.env and outer shell LLM credentials."""
+    from app.demo import llm_agent
+
+    monkeypatch.setattr(llm_agent, "_DEFAULT_ENV_FILE", tmp_path / ".env.nonexistent")
+    for var in _LLM_ENV_VARS:
+        monkeypatch.delenv(var, raising=False)
+    try:
+        yield
+    finally:
+        for var in _LLM_ENV_VARS:
+            os.environ.pop(var, None)
 
 
 @pytest_asyncio.fixture

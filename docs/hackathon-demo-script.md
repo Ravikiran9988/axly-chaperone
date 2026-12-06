@@ -42,7 +42,7 @@ cd backend
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 ```
 
@@ -56,6 +56,7 @@ Update `backend/.env`:
 - `CHAPERONE_DATABASE_URL=postgresql+asyncpg://postgres:YOUR_PASSWORD@localhost:5432/axly_chaperone`
 - `CHAPERONE_API_KEY_PEPPER=<paste-generated-secret>`
 - Keep `CHAPERONE_ALLOW_ADMIN_API_KEY_HEADER=false` and `CHAPERONE_ALLOW_BOOTSTRAP_KEY_LOGIN=false`
+- *(Optional for Option B real-LLM demo)* Add your OpenAI-compatible provider settings (`CHAPERONE_LLM_API_KEY`, `CHAPERONE_LLM_BASE_URL`, `CHAPERONE_LLM_MODEL`) to `backend/.env`—never commit `backend/.env` or paste real keys into scripts or docs.
 
 Run Alembic migrations (`0001` through `0005_audit_append_only`) and create a named `super_admin` account (minimum 12-character password):
 
@@ -254,18 +255,35 @@ Invoke-RestMethod -Method Get -Uri "$BaseUrl/api/v1/audit-events/integrity" -Web
 
 ## Option B: Real-LLM MCP CLI Demo (and Live UI Seed)
 
-When you have an OpenAI-compatible API key (`CHAPERONE_LLM_API_KEY` or `OPENAI_API_KEY`), run the end-to-end 4-scenario MCP demo against a live LLM:
+When you have an OpenAI-compatible API key (`CHAPERONE_LLM_API_KEY` or `OPENAI_API_KEY`), configure it once in `backend/.env` so you can run `--mode llm` without repeatedly entering keys in PowerShell.
 
-```powershell
-cd backend
-.\.venv\Scripts\Activate.ps1
-$env:CHAPERONE_LLM_API_KEY = "YOUR_API_KEY"
-$env:CHAPERONE_LLM_BASE_URL = "https://api.openai.com/v1"   # Optional override
-$env:CHAPERONE_LLM_MODEL = "gpt-4o-mini"                    # Optional override
+1. Install or update dependencies from `backend/` (with `.venv` active):
 
-# Run isolated 4-scenario real-LLM MCP demo (temp SQLite DB + temp sandbox)
-python -m app.demo.hackathon_demo --mode llm
-```
+   ```powershell
+   cd backend
+   .\.venv\Scripts\Activate.ps1
+   python -m pip install -r requirements-dev.txt
+   ```
+
+2. Add your OpenAI-compatible provider settings to `backend/.env` (resolved relative to `backend/` regardless of working directory; PowerShell `$env:*` variables override `.env` because `load_dotenv` uses `override=False`):
+
+   ```ini
+   # Example: Groq LLM configuration in backend/.env
+   CHAPERONE_LLM_API_KEY=YOUR_GROQ_API_KEY
+   CHAPERONE_LLM_BASE_URL=https://api.groq.com/openai/v1
+   CHAPERONE_LLM_MODEL=openai/gpt-oss-120b
+   ```
+
+   *(For standard OpenAI-compatible defaults, use `https://api.openai.com/v1` and `gpt-4o-mini`, or omit base URL/model to keep those defaults.)*
+
+3. Run the end-to-end 4-scenario MCP demo against the live LLM:
+
+   ```powershell
+   # Run isolated 4-scenario real-LLM MCP demo (temp SQLite DB + temp sandbox)
+   python -m app.demo.hackathon_demo --mode llm
+   ```
+
+   *(Optional per-session override in PowerShell: set `$env:CHAPERONE_LLM_API_KEY`, `$env:CHAPERONE_LLM_BASE_URL`, or `$env:CHAPERONE_LLM_MODEL` before running.)*
 
 To seed the running PostgreSQL database and leave Scenario C (`finance@company.com`) **`PENDING`** for live UI approval in `http://localhost:5173/approvals` (best run once on a freshly migrated database):
 
@@ -274,8 +292,8 @@ python -m app.demo.hackathon_demo --seed-live --mode llm
 ```
 
 **Expected telemetry markers in JSON output:**
-- `"execution_mode": "real_llm"`
-- `"llm_model": "gpt-4o-mini"` (or configured model)
+- `"execution_mode": "real_llm"` (contrast with `--mode fallback`, which outputs `"execution_mode": "scripted_fallback"` and runs deterministic local calls without contacting an LLM)
+- `"llm_model": "openai/gpt-oss-120b"` (or configured model, defaulting to `"gpt-4o-mini"`)
 - `"secrets_leaked": false`
 - `"audit_integrity.intact": true`
 

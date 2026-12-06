@@ -4,19 +4,28 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import httpx
+from dotenv import load_dotenv
 
 from app.adapters.mcp.client import ChaperoneMCPClient
+
+_DEFAULT_ENV_FILE: Path | None = None
+
+
+def resolve_backend_env_path() -> Path:
+    """Resolve `backend/.env` from this module's file path rather than the CWD."""
+    return Path(__file__).resolve().parents[2] / ".env"
 
 
 @dataclass(frozen=True, slots=True)
 class LlmEnvConfig:
     """Environment-only configuration for the optional LLM demo driver."""
 
-    api_key: str
+    api_key: str = field(repr=False)
     base_url: str
     model: str
 
@@ -31,19 +40,33 @@ class LlmLoopResult:
     tool_events: list[dict[str, Any]]
 
 
-def resolve_llm_env_config() -> LlmEnvConfig | None:
-    """Resolve optional OpenAI-compatible LLM credentials solely from environment variables."""
-    api_key = (
-        os.environ.get("CHAPERONE_LLM_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
+def resolve_llm_env_config(env_file: Path | str | None = None) -> LlmEnvConfig | None:
+    """Resolve optional OpenAI-compatible LLM credentials from OS env and `backend/.env`.
+
+    Precedence:
+    - Explicitly supplied OS environment variables take precedence (`override=False`).
+    - `backend/.env` provides defaults when OS variables are unset.
+    - `CHAPERONE_LLM_*` variables take precedence over `OPENAI_*` compatibility fallbacks.
+    """
+    target_env_file = (
+        Path(env_file)
+        if env_file is not None
+        else (_DEFAULT_ENV_FILE if _DEFAULT_ENV_FILE is not None else resolve_backend_env_path())
+    )
+    if target_env_file.is_file():
+        load_dotenv(dotenv_path=target_env_file, override=False)
+
+    api_key = (os.environ.get("CHAPERONE_LLM_API_KEY") or "").strip() or (
+        os.environ.get("OPENAI_API_KEY") or ""
     ).strip()
     if not api_key:
         return None
     base_url = (
-        os.environ.get("CHAPERONE_LLM_BASE_URL")
-        or os.environ.get("OPENAI_BASE_URL")
+        (os.environ.get("CHAPERONE_LLM_BASE_URL") or "").strip()
+        or (os.environ.get("OPENAI_BASE_URL") or "").strip()
         or "https://api.openai.com/v1"
-    ).rstrip("/")
-    model = (os.environ.get("CHAPERONE_LLM_MODEL") or "gpt-4o-mini").strip() or "gpt-4o-mini"
+    ).rstrip("/") or "https://api.openai.com/v1"
+    model = (os.environ.get("CHAPERONE_LLM_MODEL") or "").strip() or "gpt-4o-mini"
     return LlmEnvConfig(api_key=api_key, base_url=base_url, model=model)
 
 
