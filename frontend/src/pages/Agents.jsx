@@ -327,7 +327,7 @@ export function Agents() {
                 <span
                   aria-hidden="true"
                   className={`inline-flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-                    showArchived ? 'bg-accent' : 'bg-strong/40'
+                    showArchived ? 'bg-accent' : 'bg-ink-muted/35'
                   }`}
                 >
                   <span
