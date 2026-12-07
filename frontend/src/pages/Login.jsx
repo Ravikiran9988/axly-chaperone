@@ -7,8 +7,10 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Loader2,
   Lock,
   Moon,
+  RefreshCw,
   ShieldCheck,
   Sun,
   UserCheck,
@@ -17,11 +19,18 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { useHealthQuery, useReadinessQuery } from '../hooks/useHealth';
+import { useLoginGatewayWakeup } from '../hooks/useHealth';
 import { loginBootstrapSchema, loginCredentialsSchema } from '../utils/validators';
 import { BrandLogo } from '../components/layout/BrandLogo';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
+
+function formatElapsedClock(totalSeconds) {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const mins = String(Math.floor(clamped / 60)).padStart(2, '0');
+  const secs = String(clamped % 60).padStart(2, '0');
+  return `${mins}:${secs}`;
+}
 
 export function Login() {
   const { login, isAuthenticated, user, sessionNotice, clearNotice } = useAuth();
@@ -31,8 +40,19 @@ export function Login() {
   const requestedFrom = location.state?.from?.pathname;
   const fromPath = requestedFrom && requestedFrom !== '/' ? requestedFrom : '/overview';
 
-  const healthQuery = useHealthQuery();
-  const readinessQuery = useReadinessQuery();
+  const {
+    healthQuery,
+    readinessQuery,
+    healthOk,
+    readinessData,
+    apiConnected,
+    dbReady,
+    isProbing,
+    isWaking,
+    timedOut,
+    elapsedSeconds,
+    retryConnection,
+  } = useLoginGatewayWakeup();
 
   const [loginTab, setLoginTab] = useState('credentials'); // 'credentials' | 'bootstrap'
   const [showSecret, setShowSecret] = useState(false);
@@ -57,24 +77,8 @@ export function Login() {
     defaultValues: { adminKey: '' },
   });
 
-  const healthOk = healthQuery.isSuccess && healthQuery.data?.status === 'ok';
-  const readinessData = readinessQuery.isSuccess ? readinessQuery.data : null;
-  const readinessReachable =
-    Boolean(readinessData) &&
-    (readinessData.status === 'ready' ||
-      readinessData.status === 'not_ready' ||
-      readinessData.database === 'connected' ||
-      readinessData.database === 'unavailable');
-  const apiConnected = healthOk || readinessReachable;
-  const dbReady = Boolean(readinessData) && readinessData.database === 'connected';
-  const isCheckingGateway = !apiConnected && (healthQuery.isLoading || readinessQuery.isLoading);
-  const gatewayStatusLabel = isCheckingGateway
-    ? 'Checking gateway connectivity...'
-    : apiConnected
-      ? healthOk && healthQuery.data?.version
-        ? `Gateway v${healthQuery.data.version} online`
-        : 'Gateway online'
-      : 'Gateway unreachable';
+  const elapsedUnit = elapsedSeconds === 1 ? 'second' : 'seconds';
+  const isCheckingDb = apiConnected && readinessQuery.isFetching && !readinessData;
 
   const switchTab = (nextTab) => {
     setLoginTab(nextTab);
@@ -174,38 +178,109 @@ export function Login() {
             </div>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline bg-inset px-3 py-2 text-xs">
-            <span
-              data-testid="login-gateway-status"
-              className="flex items-center gap-2 text-ink-secondary"
-            >
-              {isCheckingGateway ? (
-                <Wifi className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
-              ) : apiConnected ? (
-                <Wifi className="h-3.5 w-3.5 [color:var(--status-allow-fg)]" aria-hidden="true" />
-              ) : (
-                <WifiOff className="h-3.5 w-3.5 [color:var(--status-danger-fg)]" aria-hidden="true" />
-              )}
-              <span>{gatewayStatusLabel}</span>
-            </span>
-            {apiConnected && (
+          <div className="mt-4 space-y-2.5 rounded-control border border-hairline bg-inset px-3 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span
-                data-testid="login-db-status"
-                className={
-                  readinessQuery.isLoading
-                    ? 'font-medium text-ink-secondary'
-                    : dbReady
-                      ? 'font-medium [color:var(--status-allow-fg)]'
-                      : 'font-medium [color:var(--status-warn-fg)]'
-                }
+                data-testid="login-gateway-status"
+                className="flex min-w-0 items-center gap-2 text-ink-secondary"
               >
-                {readinessQuery.isLoading
-                  ? 'Checking DB...'
-                  : dbReady
-                    ? 'DB Ready'
-                    : 'DB Unavailable'}
+                {isWaking ? (
+                  <Loader2
+                    className="h-3.5 w-3.5 shrink-0 animate-spin text-accent-text"
+                    aria-hidden="true"
+                  />
+                ) : apiConnected ? (
+                  <Wifi
+                    className="h-3.5 w-3.5 shrink-0 [color:var(--status-allow-fg)]"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <WifiOff
+                    className="h-3.5 w-3.5 shrink-0 [color:var(--status-danger-fg)]"
+                    aria-hidden="true"
+                  />
+                )}
+                {isWaking ? (
+                  <span className="font-medium text-ink">
+                    {`Waking up gateway \u2014 ${elapsedSeconds} ${elapsedUnit}`}
+                  </span>
+                ) : apiConnected ? (
+                  <span className="flex items-center gap-1.5 font-medium text-ink">
+                    <span>Gateway Online</span>
+                    {healthOk && healthQuery.data?.version && (
+                      <span className="font-mono text-ink-secondary">
+                        {`v${healthQuery.data.version}`}
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="font-medium [color:var(--status-danger-fg)]">
+                    Gateway is taking longer than expected. Please retry.
+                  </span>
+                )}
               </span>
-            )}
+
+              {isWaking ? (
+                <span
+                  data-testid="login-wakeup-timer"
+                  className="font-mono font-semibold tabular-nums text-ink"
+                >
+                  {formatElapsedClock(elapsedSeconds)}
+                </span>
+              ) : (
+                apiConnected && (
+                  <span
+                    data-testid="login-db-status"
+                    className={
+                      isCheckingDb
+                        ? 'flex items-center gap-1.5 font-medium text-ink-secondary'
+                        : dbReady
+                          ? 'font-medium [color:var(--status-allow-fg)]'
+                          : 'font-medium [color:var(--status-warn-fg)]'
+                    }
+                  >
+                    {isCheckingDb && (
+                      <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                    )}
+                    {isCheckingDb
+                      ? 'Checking Database...'
+                      : dbReady
+                        ? 'Database Ready'
+                        : 'Database Unavailable'}
+                  </span>
+                )
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-2">
+              <span className="text-ink-secondary">
+                {isWaking
+                  ? isProbing
+                    ? 'Connecting to Render backend...'
+                    : 'Waiting to retry every 5s...'
+                  : timedOut
+                    ? 'Backend did not respond within 90 seconds.'
+                    : isCheckingDb
+                      ? 'Checking database readiness...'
+                      : dbReady
+                        ? 'API and database probes healthy.'
+                        : 'API reachable; database probe unavailable.'}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={retryConnection}
+                disabled={isProbing}
+                aria-label="Wake up / Retry connection"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${isProbing ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                Wake up / Retry connection
+              </Button>
+            </div>
           </div>
 
           {/* Auth method tabs */}
