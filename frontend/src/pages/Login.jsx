@@ -57,8 +57,24 @@ export function Login() {
     defaultValues: { adminKey: '' },
   });
 
-  const apiConnected = healthQuery.isSuccess && healthQuery.data?.status === 'ok';
-  const dbReady = readinessQuery.isSuccess && readinessQuery.data?.database === 'connected';
+  const healthOk = healthQuery.isSuccess && healthQuery.data?.status === 'ok';
+  const readinessData = readinessQuery.isSuccess ? readinessQuery.data : null;
+  const readinessReachable =
+    Boolean(readinessData) &&
+    (readinessData.status === 'ready' ||
+      readinessData.status === 'not_ready' ||
+      readinessData.database === 'connected' ||
+      readinessData.database === 'unavailable');
+  const apiConnected = healthOk || readinessReachable;
+  const dbReady = Boolean(readinessData) && readinessData.database === 'connected';
+  const isCheckingGateway = !apiConnected && (healthQuery.isLoading || readinessQuery.isLoading);
+  const gatewayStatusLabel = isCheckingGateway
+    ? 'Checking gateway connectivity...'
+    : apiConnected
+      ? healthOk && healthQuery.data?.version
+        ? `Gateway v${healthQuery.data.version} online`
+        : 'Gateway online'
+      : 'Gateway unreachable';
 
   const switchTab = (nextTab) => {
     setLoginTab(nextTab);
@@ -159,24 +175,22 @@ export function Login() {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline bg-inset px-3 py-2 text-xs">
-            <span className="flex items-center gap-2 text-ink-secondary">
-              {healthQuery.isLoading ? (
+            <span
+              data-testid="login-gateway-status"
+              className="flex items-center gap-2 text-ink-secondary"
+            >
+              {isCheckingGateway ? (
                 <Wifi className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
               ) : apiConnected ? (
                 <Wifi className="h-3.5 w-3.5 [color:var(--status-allow-fg)]" aria-hidden="true" />
               ) : (
                 <WifiOff className="h-3.5 w-3.5 [color:var(--status-danger-fg)]" aria-hidden="true" />
               )}
-              <span>
-                {healthQuery.isLoading
-                  ? 'Checking gateway connectivity...'
-                  : apiConnected
-                    ? `Gateway v${healthQuery.data.version} online`
-                    : 'Gateway unreachable'}
-              </span>
+              <span>{gatewayStatusLabel}</span>
             </span>
             {apiConnected && (
               <span
+                data-testid="login-db-status"
                 className={
                   readinessQuery.isLoading
                     ? 'font-medium text-ink-secondary'

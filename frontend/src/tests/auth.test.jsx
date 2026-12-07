@@ -159,3 +159,110 @@ describe('Authentication, cookie sessions, CSRF, and error handling', () => {
     expect(await screen.findByText(/No agents registered yet/i)).toBeInTheDocument();
   });
 });
+
+describe('Login page gateway connectivity and readiness fallback', () => {
+  it('shows primary /health gateway status and separate DB readiness when health succeeds', async () => {
+    installMockApiAdapter(({ url }) => {
+      if (url === '/health') return { data: { status: 'ok', service: 'AXLY Chaperone', version: '0.1.0' } };
+      if (url === '/ready') return { data: { status: 'ready', service: 'AXLY Chaperone', database: 'connected' } };
+      return undefined;
+    });
+
+    renderApp({ route: '/login' });
+
+    const gatewayText = await screen.findByText('Gateway v0.1.0 online');
+    const dbText = await screen.findByText('DB Ready');
+    expect(gatewayText).toBeInTheDocument();
+    expect(dbText).toBeInTheDocument();
+    expect(screen.getByTestId('login-gateway-status')).not.toBe(screen.getByTestId('login-db-status'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('keeps /health as primary gateway indicator when /health succeeds and /ready returns 503', async () => {
+    installMockApiAdapter(({ url }) => {
+      if (url === '/health') return { data: { status: 'ok', service: 'AXLY Chaperone', version: '0.1.0' } };
+      if (url === '/ready') {
+        return {
+          status: 503,
+          data: { status: 'not_ready', service: 'AXLY Chaperone', database: 'unavailable' },
+        };
+      }
+      return undefined;
+    });
+
+    renderApp({ route: '/login' });
+
+    expect(await screen.findByText('Gateway v0.1.0 online')).toBeInTheDocument();
+    expect(await screen.findByText('DB Unavailable')).toBeInTheDocument();
+    expect(screen.queryByText(/Gateway unreachable/i)).not.toBeInTheDocument();
+  });
+
+  it('uses /ready HTTP 200 as fallback when /health is blocked and ignores 401 session probe', async () => {
+    const calls = installMockApiAdapter(({ url }) => {
+      if (url === '/health') {
+        const blocked = new Error('net::ERR_BLOCKED_BY_CLIENT');
+        blocked.code = 'ERR_BLOCKED_BY_CLIENT';
+        throw blocked;
+      }
+      if (url === '/ready') return { data: { status: 'ready', service: 'AXLY Chaperone', database: 'connected' } };
+      return undefined;
+    });
+
+    renderApp({ route: '/login' });
+
+    expect(await screen.findByText('Gateway online')).toBeInTheDocument();
+    expect(await screen.findByText('DB Ready')).toBeInTheDocument();
+    expect(screen.getByTestId('login-gateway-status')).not.toHaveTextContent(/undefined/i);
+    expect(screen.getByTestId('login-gateway-status')).not.toBe(screen.getByTestId('login-db-status'));
+    expect(screen.queryByText(/Gateway unreachable/i)).not.toBeInTheDocument();
+    expect(calls.some((c) => c.url === '/api/v1/auth/session')).toBe(true);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('shows gateway reachable and DB unavailable separately when /health is blocked and /ready returns 503', async () => {
+    installMockApiAdapter(({ url }) => {
+      if (url === '/health') {
+        const blocked = new Error('net::ERR_BLOCKED_BY_CLIENT');
+        blocked.code = 'ERR_BLOCKED_BY_CLIENT';
+        throw blocked;
+      }
+      if (url === '/ready') {
+        return {
+          status: 503,
+          data: { status: 'not_ready', service: 'AXLY Chaperone', database: 'unavailable' },
+        };
+      }
+      return undefined;
+    });
+
+    renderApp({ route: '/login' });
+
+    expect(await screen.findByText('Gateway online')).toBeInTheDocument();
+    expect(await screen.findByText('DB Unavailable')).toBeInTheDocument();
+    expect(screen.getByTestId('login-gateway-status')).not.toBe(screen.getByTestId('login-db-status'));
+    expect(screen.queryByText(/Gateway unreachable/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows gateway unreachable when both /health and /ready fail', async () => {
+    installMockApiAdapter(({ url }) => {
+      if (url === '/health') {
+        const blocked = new Error('net::ERR_BLOCKED_BY_CLIENT');
+        blocked.code = 'ERR_BLOCKED_BY_CLIENT';
+        throw blocked;
+      }
+      if (url === '/ready') {
+        throw new Error('Network Error');
+      }
+      return undefined;
+    });
+
+    renderApp({ route: '/login' });
+
+    expect(await screen.findByText('Gateway unreachable')).toBeInTheDocument();
+    expect(screen.queryByTestId('login-db-status')).not.toBeInTheDocument();
+    expect(screen.queryByText(/DB Ready/i)).not.toBeInTheDocument();
+  });
+});
