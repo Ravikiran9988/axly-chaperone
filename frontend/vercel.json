@@ -1,5 +1,20 @@
 {
   "rewrites": [
-    { "source": "/(.*)", "destination": "/" }
+    {
+      "source": "/api/:path*",
+      "destination": "https://axly-chaperone-api.onrender.com/api/:path*"
+    },
+    {
+      "source": "/health",
+      "destination": "https://axly-chaperone-api.onrender.com/health"
+    },
+    {
+      "source": "/ready",
+      "destination": "https://axly-chaperone-api.onrender.com/ready"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/"
+    }
   ]
 }
