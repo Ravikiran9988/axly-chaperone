@@ -5,7 +5,7 @@ import { getHealthStatus, getReadinessStatus } from '../services/health';
 export const LOGIN_HEALTH_QUERY_KEY = ['system-health', 'login'];
 export const LOGIN_READINESS_QUERY_KEY = ['system-readiness', 'login'];
 export const WAKEUP_RETRY_INTERVAL_MS = 5000;
-export const WAKEUP_TIMEOUT_MS = 90000;
+export const WAKEUP_TIMEOUT_MS = 45000;
 export const WAKEUP_ELAPSED_TICK_MS = 1000;
 
 function isValidReadinessPayload(data) {
@@ -225,6 +225,9 @@ export function useLoginGatewayWakeup() {
     startWakeupCycle();
   }, [healthQuery.isFetching, readinessQuery.isFetching, startWakeupCycle]);
 
+  const totalSeconds = WAKEUP_TIMEOUT_MS / 1000;
+  const remainingSeconds = Math.max(0, totalSeconds - elapsedSeconds);
+
   return {
     healthQuery,
     readinessQuery,
@@ -236,6 +239,7 @@ export function useLoginGatewayWakeup() {
     isWaking,
     timedOut,
     elapsedSeconds,
+    remainingSeconds,
     retryConnection,
   };
 }

@@ -276,21 +276,22 @@ describe('Login page gateway wake-up, readiness, and retry experience', () => {
     renderApp({ route: '/login' });
     await advanceFakeTime(50);
 
-    // Initial check failed -> shows waking state, elapsed indicator, and spinner
-    expect(screen.getByTestId('login-gateway-status')).toHaveTextContent(/Waking up gateway — 0 seconds/i);
-    expect(screen.getByTestId('login-wakeup-timer')).toHaveTextContent('00:00');
+    // Initial check failed -> shows waking state, countdown timer from 45s, and spinner
+    expect(screen.getByTestId('login-gateway-status')).toHaveTextContent(/Waking up gateway — 45 seconds left/i);
+    expect(screen.getByTestId('login-wakeup-timer')).toHaveTextContent('00:45');
     expect(calls.filter((c) => c.url === '/health').length).toBe(1);
     expect(calls.filter((c) => c.url === '/ready').length).toBe(1);
 
-    // Advance 4 seconds: elapsed updates, no retry yet
+    // Advance 4 seconds: timer counts backward (45 -> 41), no retry yet
     await advanceFakeTime(4000);
-    expect(screen.getByTestId('login-gateway-status')).toHaveTextContent(/Waking up gateway — 4 seconds/i);
-    expect(screen.getByTestId('login-wakeup-timer')).toHaveTextContent('00:04');
+    expect(screen.getByTestId('login-gateway-status')).toHaveTextContent(/Waking up gateway — 41 seconds left/i);
+    expect(screen.getByTestId('login-wakeup-timer')).toHaveTextContent('00:41');
     expect(calls.filter((c) => c.url === '/health').length).toBe(1);
 
-    // Advance 1 more second (total 5s): automatic 5s retry runs while still sleeping
+    // Advance 1 more second (total 5s): countdown decreases to 40s, automatic 5s retry runs
     await advanceFakeTime(1000);
-    expect(screen.getByTestId('login-gateway-status')).toHaveTextContent(/Waking up gateway — 5 seconds/i);
+    expect(screen.getByTestId('login-gateway-status')).toHaveTextContent(/Waking up gateway — 40 seconds left/i);
+    expect(screen.getByTestId('login-wakeup-timer')).toHaveTextContent('00:40');
     expect(calls.filter((c) => c.url === '/health').length).toBe(2);
     expect(calls.filter((c) => c.url === '/ready').length).toBe(2);
 
@@ -338,9 +339,9 @@ describe('Login page gateway wake-up, readiness, and retry experience', () => {
     expect(observedTimeouts.health).toBe(HEALTH_PROBE_TIMEOUT_MS);
     expect(observedTimeouts.ready).toBe(HEALTH_PROBE_TIMEOUT_MS);
 
-    // Still waking at 20s (past standard 15s API timeout)
-    expect(screen.getByTestId('login-gateway-status')).toHaveTextContent(/Waking up gateway — 20 seconds/i);
-    expect(screen.getByTestId('login-wakeup-timer')).toHaveTextContent('00:20');
+    // Still waking at 20s (past standard 15s API timeout), countdown at 25s (00:25)
+    expect(screen.getByTestId('login-gateway-status')).toHaveTextContent(/Waking up gateway — 25 seconds left/i);
+    expect(screen.getByTestId('login-wakeup-timer')).toHaveTextContent('00:25');
 
     // Completes at 24s on the original request
     await advanceFakeTime(4050);
@@ -349,7 +350,7 @@ describe('Login page gateway wake-up, readiness, and retry experience', () => {
     expect(calls.filter((c) => c.url === '/health').length).toBe(1);
   });
 
-  it('stops polling after 90 seconds and shows timeout message until manual retry', async () => {
+  it('stops polling after 45 seconds and shows timeout message until manual retry', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: false });
     let awake = false;
 
@@ -366,7 +367,7 @@ describe('Login page gateway wake-up, readiness, and retry experience', () => {
     });
 
     renderApp({ route: '/login' });
-    await advanceFakeTime(90000);
+    await advanceFakeTime(45000);
 
     expect(screen.getByTestId('login-gateway-status')).toHaveTextContent(
       'Gateway is taking longer than expected. Please retry.'
@@ -374,9 +375,9 @@ describe('Login page gateway wake-up, readiness, and retry experience', () => {
     expect(screen.queryByTestId('login-db-status')).not.toBeInTheDocument();
 
     const callsAtTimeout = calls.filter((c) => c.url === '/health').length;
-    expect(callsAtTimeout).toBe(18); // 0s, 5s, ..., 85s
+    expect(callsAtTimeout).toBe(9); // 0s, 5s, ..., 40s
 
-    // Polling must remain stopped past 90s
+    // Polling must remain stopped past 45s
     await advanceFakeTime(30000);
     expect(calls.filter((c) => c.url === '/health').length).toBe(callsAtTimeout);
 

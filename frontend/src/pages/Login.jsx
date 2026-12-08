@@ -25,7 +25,7 @@ import { BrandLogo } from '../components/layout/BrandLogo';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 
-function formatElapsedClock(totalSeconds) {
+function formatCountdownClock(totalSeconds) {
   const clamped = Math.max(0, Math.floor(totalSeconds));
   const mins = String(Math.floor(clamped / 60)).padStart(2, '0');
   const secs = String(clamped % 60).padStart(2, '0');
@@ -50,7 +50,7 @@ export function Login() {
     isProbing,
     isWaking,
     timedOut,
-    elapsedSeconds,
+    remainingSeconds,
     retryConnection,
   } = useLoginGatewayWakeup();
 
@@ -77,7 +77,7 @@ export function Login() {
     defaultValues: { adminKey: '' },
   });
 
-  const elapsedUnit = elapsedSeconds === 1 ? 'second' : 'seconds';
+  const remainingUnit = remainingSeconds === 1 ? 'second' : 'seconds';
   const isCheckingDb = apiConnected && readinessQuery.isFetching && !readinessData;
 
   const switchTab = (nextTab) => {
@@ -202,7 +202,7 @@ export function Login() {
                 )}
                 {isWaking ? (
                   <span className="font-medium text-ink">
-                    {`Waking up gateway \u2014 ${elapsedSeconds} ${elapsedUnit}`}
+                    {`Waking up gateway \u2014 ${remainingSeconds} ${remainingUnit} left`}
                   </span>
                 ) : apiConnected ? (
                   <span className="flex items-center gap-1.5 font-medium text-ink">
@@ -225,7 +225,7 @@ export function Login() {
                   data-testid="login-wakeup-timer"
                   className="font-mono font-semibold tabular-nums text-ink"
                 >
-                  {formatElapsedClock(elapsedSeconds)}
+                  {formatCountdownClock(remainingSeconds)}
                 </span>
               ) : (
                 apiConnected && (
@@ -259,7 +259,7 @@ export function Login() {
                     ? 'Connecting to Render backend...'
                     : 'Waiting to retry every 5s...'
                   : timedOut
-                    ? 'Backend did not respond within 90 seconds.'
+                    ? 'Backend did not respond within 45 seconds.'
                     : isCheckingDb
                       ? 'Checking database readiness...'
                       : dbReady

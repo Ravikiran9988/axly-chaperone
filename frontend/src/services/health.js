@@ -1,6 +1,6 @@
 import { apiClient } from './api';
 
-export const HEALTH_PROBE_TIMEOUT_MS = 60000;
+export const HEALTH_PROBE_TIMEOUT_MS = 45000;
 
 export async function getHealthStatus({ timeout = HEALTH_PROBE_TIMEOUT_MS, signal } = {}) {
   const start = performance.now();
