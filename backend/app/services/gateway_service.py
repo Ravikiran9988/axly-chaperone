@@ -650,7 +650,7 @@ class GatewayService:
         idempotency_key: str | None,
         request_hash: str,
     ) -> tuple[int, GatewayExecuteResponse] | None:
-        """Atomically reserve a key before side effects; unique constraint closes check-then-act races."""
+        """Reserve a key before side effects to close concurrent check-then-act races."""
         if idempotency_key is None:
             return None
 
