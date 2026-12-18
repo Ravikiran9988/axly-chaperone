@@ -41,7 +41,30 @@ jobs:
           [[ -n "$CHAPERONE_NEW_ADMIN_PASSWORD" ]] || { echo "::error::Missing CHAPERONE_NEW_ADMIN_PASSWORD"; exit 1; }
           [[ "$ADMIN_USERNAME" =~ ^[A-Za-z0-9._-]{2,64}$ ]] || { echo "::error::Invalid username format"; exit 1; }
           [[ ${#CHAPERONE_NEW_ADMIN_PASSWORD} -ge 12 ]] || { echo "::error::Password must be at least 12 characters"; exit 1; }
-          [[ "$CHAPERONE_DATABASE_URL" == postgresql+asyncpg://* ]] || { echo "::error::Database URL must use postgresql+asyncpg://"; exit 1; }
+
+      - name: Normalize Neon URL for asyncpg
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+          raw = os.environ["CHAPERONE_DATABASE_URL"]
+          parsed = urlsplit(raw)
+          if parsed.scheme not in {"postgresql", "postgresql+asyncpg"}:
+              raise SystemExit("CHAPERONE_DATABASE_URL must be a PostgreSQL URL")
+          pairs = []
+          for key, value in parse_qsl(parsed.query, keep_blank_values=True):
+              if key == "sslmode":
+                  pairs.append(("ssl", value))
+              elif key != "channel_binding":
+                  pairs.append((key, value))
+          if not any(key == "ssl" for key, _ in pairs):
+              pairs.append(("ssl", "require"))
+          normalized = urlunsplit(("postgresql+asyncpg", parsed.netloc, parsed.path, urlencode(pairs), parsed.fragment))
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write("CHAPERONE_DATABASE_URL=" + normalized + "\n")
+          PY
 
       - name: Check out repository
         uses: actions/checkout@v4
