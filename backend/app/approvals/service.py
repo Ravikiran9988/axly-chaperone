@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -408,6 +409,47 @@ class ApprovalService:
             )
         await session.commit()
         await session.refresh(approval)
+
+        # An approval is valid only for the exact canonical payload that was reviewed.
+        # Recompute after the atomic claim and fail closed before any adapter is invoked.
+        current_payload_hash = compute_payload_hash(
+            agent_id=approval.agent_id,
+            tool_name=approval.tool_name,
+            action=approval.action,
+            resource=approval.resource,
+            sanitized_arguments=approval.sanitized_arguments,
+        )
+        if not hmac.compare_digest(approval.payload_hash, current_payload_hash):
+            reason = "Approved payload integrity check failed; execution was blocked."
+            await session.execute(
+                update(ApprovalRequest)
+                .where(ApprovalRequest.id == approval.id)
+                .values(
+                    status=ApprovalStatus.FAILED.value,
+                    execution_result_reference={"blocked_reason": reason},
+                )
+            )
+            await self._audit.record_event(
+                session,
+                correlation_id=active_cid,
+                agent_id=approval.agent_id,
+                tool_name=approval.tool_name,
+                action=approval.action,
+                resource=approval.resource,
+                decision=PolicyDecision.DENY,
+                reason=reason,
+                policy_id=approval.policy_id,
+                policy_version=approval.policy_version,
+                policy_metadata={"stage": "approval_payload_integrity"},
+                approval_id=approval.id,
+                reviewer_id=approval.reviewer_id,
+                reviewed_at=approval.reviewed_at,
+                execution_status=ExecutionStatus.BLOCKED,
+                verification_status=VerificationStatus.FAILED,
+                event_type=AuditEventType.EXECUTION_FAILED,
+                commit=True,
+            )
+            raise AuthorizationError(reason, code="APPROVAL_PAYLOAD_HASH_MISMATCH")
 
         try:
             await self._reevaluate_before_execution(session, approval)
