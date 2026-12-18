@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -380,3 +381,105 @@ async def test_explicit_denial_cannot_be_approved_or_executed_after_policy_chang
     assert late_approve.status_code == 403
     assert late_approve.json()["error"]["code"] == "PRE_EXECUTION_POLICY_DENY"
     assert called is False
+
+
+@pytest.mark.asyncio
+async def test_approval_payload_hash_mismatch_in_persisted_record_blocks_execution(
+    client: AsyncClient,
+    admin_headers: dict[str, str],
+    db_session: AsyncSession,
+) -> None:
+    _, agent_key = await _setup_email_approval_scenario(client, admin_headers)
+    original_arguments = {
+        "to": "audit@company.com",
+        "subject": "Approved content",
+        "body": "The exact content the reviewer approved",
+    }
+    request = await client.post(
+        "/api/v1/gateway/execute",
+        headers={"X-Agent-Key": agent_key},
+        json={
+            "tool_name": "email_tool",
+            "action": "send",
+            "resource": "audit@company.com",
+            "arguments": original_arguments,
+        },
+    )
+    assert request.status_code == 202
+    approval_id = UUID(request.json()["approval_id"])
+
+    approved = await client.post(
+        f"/api/v1/approvals/{approval_id}/approve",
+        headers=admin_headers,
+        json={"execute_now": False},
+    )
+    assert approved.status_code == 200
+
+    # Simulate storage-layer tampering after review without changing the signed hash.
+    await db_session.execute(
+        update(ApprovalRequest)
+        .where(ApprovalRequest.id == approval_id)
+        .values(
+            sanitized_arguments={
+                **original_arguments,
+                "body": "Changed after approval",
+            }
+        )
+    )
+    await db_session.commit()
+
+    execution = await client.post(
+        "/api/v1/gateway/execute",
+        headers={"X-Agent-Key": agent_key},
+        json={
+            "tool_name": "email_tool",
+            "action": "send",
+            "resource": "audit@company.com",
+            "arguments": original_arguments,
+            "approval_id": str(approval_id),
+        },
+    )
+    assert execution.status_code == 403
+    assert execution.json()["error"]["code"] == "APPROVAL_PAYLOAD_HASH_MISMATCH"
+
+    emails = (await db_session.execute(select(MockEmailRecord))).scalars().all()
+    assert emails == []
+
+
+@pytest.mark.asyncio
+async def test_concurrent_approval_requests_execute_only_once(
+    client: AsyncClient,
+    admin_headers: dict[str, str],
+    db_session: AsyncSession,
+) -> None:
+    _, agent_key = await _setup_email_approval_scenario(client, admin_headers)
+    request = await client.post(
+        "/api/v1/gateway/execute",
+        headers={"X-Agent-Key": agent_key},
+        json={
+            "tool_name": "email_tool",
+            "action": "send",
+            "resource": "concurrency@company.com",
+            "arguments": {
+                "to": "concurrency@company.com",
+                "subject": "Concurrency test",
+                "body": "Must execute once",
+            },
+        },
+    )
+    assert request.status_code == 202
+    approval_id = request.json()["approval_id"]
+
+    async def approve_once() -> int:
+        response = await client.post(
+            f"/api/v1/approvals/{approval_id}/approve",
+            headers=admin_headers,
+            json={"comment": "Concurrent approval race"},
+        )
+        return response.status_code
+
+    statuses = await asyncio.gather(approve_once(), approve_once())
+    assert sorted(statuses) == [200, 409]
+
+    emails = (await db_session.execute(select(MockEmailRecord))).scalars().all()
+    assert len(emails) == 1
