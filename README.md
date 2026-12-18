@@ -32,10 +32,9 @@ A dedicated administrator account (`hackathon-demo`, role `super_admin`) and syn
 | Application | Not yet publicly deployed (awaiting hosted HTTPS frontend + backend deployment) |
 | Login | `/login` on your deployed frontend URL (or `http://localhost:5173/login` when running locally) |
 | Username | `hackathon-demo` |
-| Password | `seVefrcsS8WyJ5KsY8C8QYpCnQ-294tZ` |
 | Role | `super_admin` |
 
-> **Warning:** These are shared hackathon demonstration credentials for an isolated test environment. All data is synthetic. Do not enter personal information, real credentials, or confidential information. The demo environment may be reset or rotated after the hackathon.
+**Credential policy:** Shared administrator passwords are not published in this repository. Provision a named administrator using the local setup instructions or request temporary access through a private channel. Treat any previously published demo credential as compromised and rotate it before reuse.
 
 ### What judges can test right away
 
