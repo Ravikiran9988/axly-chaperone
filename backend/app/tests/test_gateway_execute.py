@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -337,3 +338,78 @@ async def test_failed_verification_recorded_when_expected_state_missing(
         expected_override={"exists": False, "is_file": False},
     )
     assert bad_expected.status == VerificationOutcome.FAILED
+
+
+@pytest.mark.asyncio
+async def test_concurrent_idempotency_key_requests_claim_before_side_effect(
+    client: AsyncClient,
+    admin_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    agent_resp = await client.post(
+        "/api/v1/agents",
+        headers=admin_headers,
+        json={"name": "concurrent-idem-agent"},
+    )
+    agent_id = agent_resp.json()["id"]
+    agent_key = agent_resp.json()["api_key"]
+
+    await client.post(
+        "/api/v1/tools",
+        headers=admin_headers,
+        json={
+            "name": "file_tool",
+            "description": "Sandboxed file tool",
+            "category": "filesystem",
+            "risk_level": "low",
+        },
+    )
+    await client.post(
+        "/api/v1/policies",
+        headers=admin_headers,
+        json={
+            "name": "allow-concurrent-idem-write",
+            "agent_id": agent_id,
+            "tool_name": "file_tool",
+            "action": "write",
+            "resource_scope": "documents/*",
+            "decision": "allow",
+        },
+    )
+
+    real_execute = FileToolAdapter.execute
+    execution_count = 0
+
+    async def delayed_execute(self, context):
+        nonlocal execution_count
+        execution_count += 1
+        await asyncio.sleep(0.1)
+        return await real_execute(self, context)
+
+    monkeypatch.setattr(FileToolAdapter, "execute", delayed_execute)
+    payload = {
+        "tool_name": "file_tool",
+        "action": "write",
+        "resource": "documents/concurrent-idem.txt",
+        "arguments": {
+            "path": "documents/concurrent-idem.txt",
+            "content": "Exactly one side effect",
+        },
+    }
+    headers = {
+        "X-Agent-Key": agent_key,
+        "Idempotency-Key": "concurrent-idem-001",
+    }
+
+    async def send_request():
+        return await client.post("/api/v1/gateway/execute", headers=headers, json=payload)
+
+    first, second = await asyncio.gather(send_request(), send_request())
+    assert sorted([first.status_code, second.status_code]) == [200, 409]
+    conflict = first if first.status_code == 409 else second
+    assert conflict.json()["error"]["code"] == "IDEMPOTENCY_REQUEST_IN_PROGRESS"
+    assert execution_count == 1
+
+    replay = await client.post("/api/v1/gateway/execute", headers=headers, json=payload)
+    assert replay.status_code == 200
+    assert execution_count == 1
