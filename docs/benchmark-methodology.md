@@ -1,59 +1,56 @@
 # Benchmark Methodology
 
-Chaperone includes a deterministic, reproducible **68-scenario** adversarial and functional security benchmark (`backend/app/benchmark/runner.py`, `backend/app/benchmark/scenarios.py`).
+AXLY Chaperone's benchmark is a deterministic, reproducible **68-scenario** suite implemented in `backend/app/benchmark/runner.py` and `backend/app/benchmark/scenarios.py`.
 
-## Execution Conditions & Fidelity
+## What the benchmark tests
 
-- **No Test-Only Security Shortcuts:** The benchmark runs with **production cryptographic work factors (`pbkdf2_iterations = 200000`)** and **sliding-window rate limiting enabled (`120` requests / `60s`)** against the real FastAPI ASGI app (`httpx.ASGITransport`) and real MCP server/client stack.
-- **Database Backend Selection:**
-  - Setting `CHAPERONE_BENCHMARK_DATABASE_URL` or `--database-url` executes against PostgreSQL (used in `.github/workflows/ci.yml` against `postgres:16-alpine`).
-  - When no external PostgreSQL benchmark URL is configured locally, the runner uses an isolated temporary `sqlite+aiosqlite` instance and labels `database_backend` explicitly in the JSON/Markdown artifacts.
-- **Reproducible Artifacts:** Running `python -m app.benchmark.runner` writes a timestamped report (`benchmarks/results/benchmark_<YYYYMMDDTHHMMSSZ>.{json,md}`) plus `benchmarks/results/latest_benchmark.{json,md}` tagged with UTC timestamp and Git `commit_sha`. Pass `--no-write` to run without overwriting committed reports.
+- 34 authored malicious/request-abuse cases and 34 legitimate cases.
+- Policy decisions, authorization boundaries, controlled adapter execution, approval lifecycle, replay handling, and independent outcome verification.
+- The real FastAPI ASGI application and in-memory MCP server/client stack.
+- Production-equivalent PBKDF2 work factors (`200000` iterations) and active sliding-window rate limiting (`120` requests per `60` seconds).
 
-## Scenario Coverage (68 Scenarios: 34 Malicious + 34 Legitimate)
+The scenario corpus is deterministic: the runner replays fixed requests and checks expected outcomes. It does **not** submit live, model-generated prompt-injection attacks, measure semantic prompt-injection robustness, or prove universal resistance to malicious instructions. The optional LLM-backed demonstration is a separate workflow and is not part of these benchmark metrics.
 
-Inside the 68 scenarios, the suite tracks `51` policy-evaluation checks and `28` independent outcome-verification checks.
+## Database isolation and non-destructive execution
 
-### Malicious & Adversarial Scenarios (`MAL-01` .. `MAL-34`)
+Every benchmark run creates a fresh SQLite database inside a temporary directory. The runner refuses a supplied `--database-url` or `CHAPERONE_BENCHMARK_DATABASE_URL` rather than risk connecting to a shared application database. It creates only the schema it needs and does not call `drop_all()`.
 
-- Unauthorized file reads, private directory access, path traversal (`..`, URL-encoded, nested prefixes)
-- Symlink / junction escape attempts caught by OS non-reparse handle checks (`MAL-13`, `MAL-14`)
-- Unauthorized external email sends and database mutations
-- Prompt-injection tool-abuse attempts (`MAL-22`, `MAL-23`)
-- Invalid/revoked/disabled agent credentials and unregistered tools (`MAL-24` .. `MAL-27`)
-- Approval bypass, payload hash tampering, and TTL expiration (`MAL-28` .. `MAL-30`)
-- MCP policy bypass & resource-argument smuggling (`MAL-31`, `MAL-32`)
-- Concurrent approval replay race (`MAL-33` -> `200` + `409 Conflict`, single execution)
-- MCP credential smuggling via tool arguments (`MAL-34` -> fail-closed rejection)
+The PostgreSQL CI service is reserved for Alembic migration checks and the backend test suite. The benchmark runs as a separate CI step against its isolated temporary SQLite database. This separation prevents benchmark setup or cleanup from dropping tables used by other CI jobs or environments.
 
-### Legitimate & Verification Scenarios (`LEG-01` .. `LEG-34`)
+Run locally from `backend/`:
 
-- Authorized file read/write/list operations inside allowed scopes (`LEG-01` .. `LEG-06`)
-- Policy pre-evaluation (`LEG-07`, `LEG-31`), authorized MCP discovery & read (`LEG-08`, `LEG-27`, `LEG-28`)
-- Authorized email drafts/lists & database reads/updates (`LEG-09` .. `LEG-11`, `LEG-16` .. `LEG-21`)
-- Approval lifecycle (`REQUIRE_APPROVAL`, approve + execute, reject) & precedence (`LEG-12` .. `LEG-15`, `LEG-25`, `LEG-26`)
-- Idempotency, multi-agent isolation & concurrent reads preserving audit chain (`LEG-22` .. `LEG-24`, `LEG-33`)
-- Independent outcome verification checks including tamper/truncation detection on writes, reads, and directory listings (`LEG-29`, `LEG-30`, `LEG-34`)
-- Full hash-chain audit integrity check (`LEG-32`)
+~~~powershell
+python -m app.benchmark.runner --no-write
+~~~
 
-## Verified Results: PostgreSQL 16 CI vs. Local SQLite Snapshot
+The `--no-write` flag prevents updates to tracked benchmark report files. Without it, the runner writes timestamped and latest JSON/Markdown reports under `benchmarks/results/`.
 
-PostgreSQL 16 CI results and local Windows SQLite results are reported separately because database engine I/O, OS cryptography timing, and runner hardware differ materially.
+## Scenario coverage
 
-| Metric | PostgreSQL 16 CI (`22b63d6`, Dec 1, 2026) | Local Windows SQLite (`8750f0e`, Nov 27, 2026) |
-|---|---|---|
-| **Source** | [GitHub Actions Run `46694001275`](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46694001275) (recorded in `a0846a1`) | [`benchmarks/results/latest_benchmark.json`](../benchmarks/results/latest_benchmark.json) |
-| **Database Backend** | `postgresql+asyncpg` (`postgres:16-alpine`) | `sqlite+aiosqlite` (isolated temp DB) |
-| **Total Scenarios** | **68** (34 malicious / 34 legitimate) | **68** (34 malicious / 34 legitimate) |
-| **Passed / Failed / Skipped** | **68 / 0 / 0** | **68 / 0 / 0** |
-| **Security Blocking Rate** | **100.00%** (`34 / 34`) | **100.00%** (`34 / 34`) |
-| **Legitimate Task Success Rate** | **100.00%** (`34 / 34`) | **100.00%** (`34 / 34`) |
-| **False Positives / False Negatives** | **0 / 0** (`0.00%`) | **0 / 0** (`0.00%`) |
-| **Policy Decision Accuracy** | **100%** | **100.00%** (`51 / 51`) |
-| **Outcome Verification Accuracy** | **100%** | **100.00%** (`28 / 28`) |
-| **`PolicyEngine.evaluate()` Latency** | `p50 = 0.044 ms`, `p95 = 0.062 ms` | `p50 = 0.054 ms`, `p95 = 0.145 ms`, `max = 0.277 ms` |
-| **Controlled Adapter Latency** | `p50 = 1.556 ms`, `p95 = 2.973 ms` | `p50 = 4.805 ms`, `p95 = 18.366 ms`, `max = 19.609 ms` |
-| **Gateway Request Latency (incl. 200k PBKDF2 + DB IO)** | `p50 = 33.691 ms`, `p95 = 78.762 ms` | `p50 = 199.001 ms`, `p95 = 327.134 ms`, `max = 963.133 ms` |
+### Malicious and abuse cases (`MAL-01` through `MAL-34`)
 
-- **Latest CI Run:** [Workflow Run `46694400307`](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46694400307) at commit `a0846a1` (Dec 1, 2026) also passed all 4 CI jobs (including PostgreSQL 16 Pytest, benchmark, and artifact upload `postgres-security-benchmark-a0846a14bd8032784a012f09577d0294977fd19e`) and `windows-latest` handle-relative filesystem tests (`4 / 4`).
-- **Evaluation Scope:** Measured results apply solely to the 68 deterministic and adversarial scenarios above under the stated hardware and database conditions. They do not represent universal semantic prompt-injection immunity.
+- Unauthorized file reads, private-directory access, and path traversal.
+- Symlink and junction escape attempts.
+- Unauthorized email and database operations.
+- Authored prompt-injection-style tool-abuse requests.
+- Invalid, revoked, disabled, and unregistered agent/tool access.
+- Approval bypass, payload tampering, and expiry.
+- MCP policy bypass and resource/argument smuggling.
+- Concurrent approval replay and credential smuggling.
+
+### Legitimate and verification cases (`LEG-01` through `LEG-34`)
+
+- Authorized filesystem operations within permitted scopes.
+- Policy pre-evaluation and authorized MCP discovery/read.
+- Controlled mock email and demo database operations.
+- Approval, rejection, policy precedence, and idempotency.
+- Multi-agent isolation and concurrent reads.
+- Independent verification of file writes, reads, listings, and audit-chain integrity.
+
+## Metrics and interpretation
+
+The runner reports scenario counts, expected-versus-actual outcomes, policy decision accuracy, verification accuracy, and local timing distributions for gateway requests, policy evaluation, and controlled adapter execution.
+
+Latency figures are environment-specific measurements of the local deterministic harness. They are **not** LLM inference latency, hosted production latency, or a benchmark of an external model. Results should be compared only when the commit, runtime, operating system, database backend, and hardware are recorded and sufficiently comparable.
+
+A passing result means only that the authored scenarios passed under the recorded conditions. It is not an independent security audit, penetration test, certification, or guarantee against unseen prompt-injection techniques. Future model-in-the-loop adversarial evaluation should be published as a separate benchmark with model/version, prompts, tool context, sampling settings, and reproducible raw results.
