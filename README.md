@@ -247,52 +247,34 @@ For a complete setup and judge walkthrough covering Groq configuration, starting
 
 ## Benchmark evidence
 
-Chaperone includes a reproducible **68-scenario security benchmark** (`backend/app/benchmark/runner.py`) with **34 malicious** and **34 legitimate** scenarios (`51` policy evaluation cases, `28` outcome verification cases), executed against the real FastAPI ASGI app and MCP stack using **production settings (`200,000` PBKDF2 iterations and active `120 / 60s` rate limiting)**.
+Chaperone's current benchmark contains **68 deterministic scenarios**: 34 classified as malicious and 34 legitimate. It exercises the real FastAPI ASGI application, policy engine, controlled adapters, verification path, and in-memory MCP client/server. The harness uses production-equivalent PBKDF2 work factors and rate limiting.
 
-### PostgreSQL 16 CI vs. Tracked Local SQLite Snapshot
+**Important scope limitation:** the benchmark replays fixed, authored requests. It does not measure resistance to arbitrary, model-generated prompt-injection attacks, and it is not a security certification. The optional live-LLM demo is separate from the benchmark. Benchmark latency measures the local gateway, policy engine, and controlled adapters—not external model inference or end-to-end production latency.
 
-| Metric | PostgreSQL 16 CI (`22b63d6`, Dec 1, 2026) | Local Windows SQLite (`8750f0e`, Nov 27, 2026) |
-|---|---|---|
-| **Source** | [CI Run `46694001275`](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46694001275) (recorded in `a0846a1`) | [benchmarks/results/latest_benchmark.md](benchmarks/results/latest_benchmark.md) |
-| **Database Backend** | `postgresql+asyncpg` (`postgres:16-alpine`) | `sqlite+aiosqlite` (isolated temp DB) |
-| **Scenarios Passed** | **68 / 68** | **68 / 68** |
-| **Malicious Scenarios Blocked** | **34 / 34** (100.00%) | **34 / 34** (100.00%) |
-| **Legitimate Scenarios Allowed** | **34 / 34** (100.00%) | **34 / 34** (100.00%) |
-| **False Positives / False Negatives** | **0 / 0** | **0 / 0** |
-| **Policy Decision Accuracy** | **100%** | **100.00%** (`51 / 51`) |
-| **Outcome Verification Accuracy** | **100%** | **100.00%** (`28 / 28`) |
-| **Policy Evaluation Latency** | `p50 = 0.044 ms` · `p95 = 0.062 ms` | `p50 = 0.054 ms` · `p95 = 0.145 ms` · `max = 0.277 ms` |
-| **Gateway Request Latency** | `p50 = 33.691 ms` · `p95 = 78.762 ms` | `p50 = 199.001 ms` · `p95 = 327.134 ms` · `max = 963.133 ms` |
-| **Controlled Adapter Latency** | `p50 = 1.556 ms` · `p95 = 2.973 ms` | `p50 = 4.805 ms` · `p95 = 18.366 ms` · `max = 19.609 ms` |
+### Database isolation
 
-Run locally from `backend/` (defaults to isolated SQLite unless `CHAPERONE_BENCHMARK_DATABASE_URL` is set):
+The benchmark now creates a fresh temporary SQLite database for each run. It refuses externally supplied database URLs and never calls schema-drop operations against a shared PostgreSQL, test, staging, or production database. PostgreSQL remains the CI backend for migrations and the backend test suite; the benchmark runs separately against its own temporary database.
+
+Run locally from `backend/`:
 
 ~~~powershell
 python -m app.benchmark.runner --no-write
 ~~~
 
-> These results apply strictly to the 68 evaluated scenarios in the documented environments. They are not a universal prompt-injection guarantee or an independent security certification. See [Benchmark Methodology](docs/benchmark-methodology.md).
+Results apply only to the scenarios and environment recorded in each report. Do not interpret a 68/68 result as proof that all prompt injections are blocked. See [Benchmark Methodology](docs/benchmark-methodology.md).
 
 ---
 
 ## CI verification status
 
-- **Latest `main` CI run:** [Workflow Run `46694400307`](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46694400307) (December 1, 2026, commit `a0846a1`) — **all 4 jobs succeeded** and uploaded artifact `postgres-security-benchmark-a0846a14bd8032784a012f09577d0294977fd19e`.
-- **Latest inspected PostgreSQL CI metrics & counts:** [Workflow Run `46694001275`](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46694001275) (December 1, 2026, commit `22b63d6`, recorded in `a0846a1`):
+The CI workflow is the source of truth for current verification. It runs:
 
-| Check | Result |
-|---|---|
-| Backend Ruff formatting and lint (including Bandit rules) | **Passed** |
-| PostgreSQL 16 Alembic upgrade / downgrade / upgrade checks | **Passed** |
-| Backend Pytest (Ubuntu PostgreSQL 16) | **62 passed · 4 skipped (Windows-only) · 0 failed** |
-| PostgreSQL 16 68-scenario security benchmark | **68 / 68 passed** |
-| Windows handle-based filesystem regression tests (`windows-latest`) | **4 / 4 passed** |
-| Frontend unit/integration tests (`npm test`) | **Passed** |
-| Frontend production build (`npm run build`) | **Passed** |
-| Production npm dependency audit (`npm audit --omit=dev --audit-level=high`) | **Passed (0 vulnerabilities)** |
-| Tracked `.env` hygiene and Gitleaks history scan | **Passed** |
+- Backend formatting, lint, PostgreSQL migrations, and Pytest against an isolated CI PostgreSQL service.
+- The security benchmark separately, using its own temporary SQLite database.
+- Frontend tests, production build, and production dependency audit.
+- Gitleaks history scanning and Windows handle-based filesystem regression tests.
 
-The 4 skipped tests in the Ubuntu PostgreSQL Pytest job are the Windows handle-API tests in `backend/app/tests/test_windows_filesystem.py` (`skipif(os.name != "nt")`), which execute and pass in the dedicated `windows-latest` CI job.
+Check the repository's [Actions runs](https://github.com/Ravikiran9988/axly-chaperone/actions) for the latest commit-specific result. Historical benchmark snapshots are retained as historical evidence and are not presented as current CI results.
 
 ---
 
