@@ -7,7 +7,8 @@ import json
 import logging
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.approvals.service import ApprovalService, compute_payload_hash, sanitize_arguments
@@ -270,25 +271,6 @@ class GatewayService:
             )
 
         request_hash = _compute_execute_request_hash(agent.id, payload)
-        if idempotency_key is not None:
-            existing_idem = (
-                await session.execute(
-                    select(ExecutionIdempotency).where(
-                        ExecutionIdempotency.agent_id == agent.id,
-                        ExecutionIdempotency.idempotency_key == idempotency_key,
-                    )
-                )
-            ).scalar_one_or_none()
-            if existing_idem is not None:
-                if existing_idem.request_hash != request_hash:
-                    raise ConflictError(
-                        "Idempotency-Key reused with a different request payload.",
-                        code="IDEMPOTENCY_KEY_CONFLICT",
-                    )
-                return (
-                    existing_idem.response_status_code,
-                    GatewayExecuteResponse.model_validate(existing_idem.response_body),
-                )
 
         # Two-step approved execution flow when approval_id is supplied
         if payload.approval_id is not None:
@@ -319,21 +301,27 @@ class GatewayService:
                     verification_status=eval_result.verification_status,
                     event_type=AuditEventType.GATEWAY_EXECUTE,
                 )
-                return (
-                    403,
-                    GatewayExecuteResponse(
-                        correlation_id=correlation_id,
-                        decision="DENY",
-                        status="BLOCKED",
-                        message=eval_result.reason,
-                        tool_name=payload.tool_name,
-                        action=payload.action,
-                        resource=eval_result.resource,
-                        agent_id=agent.id,
-                        approval_id=approval.id,
-                        matched_policy_id=eval_result.matched_policy_id,
-                    ),
+                denied_response = GatewayExecuteResponse(
+                    correlation_id=correlation_id,
+                    decision="DENY",
+                    status="BLOCKED",
+                    message=eval_result.reason,
+                    tool_name=payload.tool_name,
+                    action=payload.action,
+                    resource=eval_result.resource,
+                    agent_id=agent.id,
+                    approval_id=approval.id,
+                    matched_policy_id=eval_result.matched_policy_id,
                 )
+                await self._persist_idempotency(
+                    session,
+                    agent_id=agent.id,
+                    idempotency_key=idempotency_key,
+                    request_hash=request_hash,
+                    status_code=403,
+                    response=denied_response,
+                )
+                return 403, denied_response
 
             presented_hash = compute_payload_hash(
                 agent_id=agent.id,
@@ -364,6 +352,15 @@ class GatewayService:
                     "Request payload does not match the approved action.",
                     code="PAYLOAD_TAMPERING_DETECTED",
                 )
+
+            cached = await self._claim_idempotency(
+                session,
+                agent_id=agent.id,
+                idempotency_key=idempotency_key,
+                request_hash=request_hash,
+            )
+            if cached is not None:
+                return cached
 
             updated_approval, verification, output = await self._approvals.execute_approved_request(
                 session,
@@ -407,6 +404,15 @@ class GatewayService:
         result, tool_ctx = await self._evaluate_policy(
             session, agent=agent, payload=payload, correlation_id=correlation_id
         )
+        cached = await self._claim_idempotency(
+            session,
+            agent_id=agent.id,
+            idempotency_key=idempotency_key,
+            request_hash=request_hash,
+        )
+        if cached is not None:
+            return cached
+
         policy_metadata: dict[str, Any] = {
             "phase": "phase2_execute",
             "tool_exists": tool_ctx.exists,
@@ -437,20 +443,26 @@ class GatewayService:
                 verification_status=result.verification_status,
                 event_type=AuditEventType.POLICY_EVALUATION,
             )
-            return (
-                403,
-                GatewayExecuteResponse(
-                    correlation_id=result.correlation_id,
-                    decision="DENY",
-                    status="BLOCKED",
-                    message=result.reason,
-                    tool_name=result.tool_name,
-                    action=result.action,
-                    resource=result.resource,
-                    agent_id=agent.id,
-                    matched_policy_id=result.matched_policy_id,
-                ),
+            denied_response = GatewayExecuteResponse(
+                correlation_id=result.correlation_id,
+                decision="DENY",
+                status="BLOCKED",
+                message=result.reason,
+                tool_name=result.tool_name,
+                action=result.action,
+                resource=result.resource,
+                agent_id=agent.id,
+                matched_policy_id=result.matched_policy_id,
             )
+            await self._persist_idempotency(
+                session,
+                agent_id=agent.id,
+                idempotency_key=idempotency_key,
+                request_hash=request_hash,
+                status_code=403,
+                response=denied_response,
+            )
+            return 403, denied_response
 
         if result.decision == PolicyDecision.REQUIRE_APPROVAL:
             # Record policy evaluation first, then create pending approval
@@ -630,6 +642,61 @@ class GatewayService:
         )
         return 200, response
 
+    async def _claim_idempotency(
+        self,
+        session: AsyncSession,
+        *,
+        agent_id: Any,
+        idempotency_key: str | None,
+        request_hash: str,
+    ) -> tuple[int, GatewayExecuteResponse] | None:
+        """Atomically reserve a key before side effects; unique constraint closes check-then-act races."""
+        if idempotency_key is None:
+            return None
+
+        session.add(
+            ExecutionIdempotency(
+                agent_id=agent_id,
+                idempotency_key=idempotency_key,
+                request_hash=request_hash,
+                response_status_code=102,
+                response_body={"_state": "in_progress"},
+            )
+        )
+        try:
+            await session.commit()
+            return None
+        except IntegrityError:
+            await session.rollback()
+
+        existing = (
+            await session.execute(
+                select(ExecutionIdempotency).where(
+                    ExecutionIdempotency.agent_id == agent_id,
+                    ExecutionIdempotency.idempotency_key == idempotency_key,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            raise ConflictError(
+                "Idempotency reservation could not be confirmed; retry with the same key.",
+                code="IDEMPOTENCY_RESERVATION_CONFLICT",
+            )
+        if existing.request_hash != request_hash:
+            raise ConflictError(
+                "Idempotency-Key reused with a different request payload.",
+                code="IDEMPOTENCY_KEY_CONFLICT",
+            )
+        if existing.response_status_code == 102:
+            raise ConflictError(
+                "A request with this Idempotency-Key is already executing.",
+                code="IDEMPOTENCY_REQUEST_IN_PROGRESS",
+            )
+        return (
+            existing.response_status_code,
+            GatewayExecuteResponse.model_validate(existing.response_body),
+        )
+
     async def _persist_idempotency(
         self,
         session: AsyncSession,
@@ -642,12 +709,23 @@ class GatewayService:
     ) -> None:
         if idempotency_key is None:
             return
-        record = ExecutionIdempotency(
-            agent_id=agent_id,
-            idempotency_key=idempotency_key,
-            request_hash=request_hash,
-            response_status_code=status_code,
-            response_body=response.model_dump(mode="json"),
+        result = await session.execute(
+            update(ExecutionIdempotency)
+            .where(
+                ExecutionIdempotency.agent_id == agent_id,
+                ExecutionIdempotency.idempotency_key == idempotency_key,
+                ExecutionIdempotency.request_hash == request_hash,
+                ExecutionIdempotency.response_status_code == 102,
+            )
+            .values(
+                response_status_code=status_code,
+                response_body=response.model_dump(mode="json"),
+            )
         )
-        session.add(record)
+        if result.rowcount != 1:
+            await session.rollback()
+            raise ConflictError(
+                "Idempotency reservation was lost before the result could be stored.",
+                code="IDEMPOTENCY_RESERVATION_LOST",
+            )
         await session.commit()
