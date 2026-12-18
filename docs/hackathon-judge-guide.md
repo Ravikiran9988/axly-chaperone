@@ -17,18 +17,9 @@ Welcome to **AXLY Chaperone** (*Safe autonomy. Human control.*). This beginner-f
 
 ## 2. Signing In as Hackathon Judge Admin
 
-Use the isolated demonstration account on `/login` (**Admin Account** tab):
+Do not use shared or published administrator credentials. The previously documented demo account must be treated as compromised and disabled in the demo database. For a fresh local evaluation, create a named administrator using the CLI (`python -m app.cli create-admin-user --username <your-username> --role super_admin`) and enter a new password interactively. For a hosted deployment, have the deployment owner provision an individual account through the authenticated admin-user workflow. Never publish passwords in this guide, screenshots, issues, or commit history.
 
-| Field | Value |
-| --- | --- |
-| Username | `hackathon-demo` |
-| Password | `seVefrcsS8WyJ5KsY8C8QYpCnQ-294tZ` |
-| Role | `super_admin` |
-
-> **Important Security Notice:** These are shared hackathon demonstration credentials for an isolated test environment. All data is synthetic. Do not enter personal information, real credentials, or confidential information. Credentials and demo data may be reset or rotated after the hackathon.
->
-> Signing in issues a server-managed `HttpOnly` session cookie (`chaperone_session`) and CSRF cookie (`chaperone_csrf` / `X-CSRF-Token`) backed by the `admin_sessions` PostgreSQL table—no credentials are ever written to `localStorage`.
-
+> Signing in issues a server-managed `HttpOnly` session cookie (`chaperone_session`) and CSRF cookie (`chaperone_csrf` / `X-CSRF-Token`) backed by the `admin_sessions` PostgreSQL table—no credentials are written to `localStorage`.
 ---
 
 ## 3. Exploring the Governance Console

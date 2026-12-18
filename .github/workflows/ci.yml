@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   backend:
-    name: Backend Lint, Migrations, Pytest & Benchmark (PostgreSQL)
+    name: Backend Lint, PostgreSQL Migrations & Pytest; Isolated Benchmark
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -30,7 +30,6 @@ jobs:
 
     env:
       CHAPERONE_TEST_DATABASE_URL: postgresql+asyncpg://postgres:ci_only_test_password_12345@localhost:5432/axly_chaperone_ci
-      CHAPERONE_BENCHMARK_DATABASE_URL: postgresql+asyncpg://postgres:ci_only_test_password_12345@localhost:5432/axly_chaperone_ci
       CHAPERONE_DATABASE_URL: postgresql+asyncpg://postgres:ci_only_test_password_12345@localhost:5432/axly_chaperone_ci
       CHAPERONE_ADMIN_API_KEY: axly_adm_ci_only_test_admin_key_0123456789abcdef
       CHAPERONE_API_KEY_PEPPER: ci_only_test_pepper_value
@@ -71,14 +70,14 @@ jobs:
         working-directory: backend
         run: pytest -v
 
-      - name: Verify 68-scenario security benchmark passes against PostgreSQL
+      - name: Verify security benchmark runs against isolated temporary SQLite
         working-directory: backend
         run: python -m app.benchmark.runner
 
-      - name: Upload timestamped PostgreSQL benchmark reports
+      - name: Upload isolated benchmark reports
         uses: actions/upload-artifact@v4
         with:
-          name: postgres-security-benchmark-${{ github.sha }}
+          name: isolated-security-benchmark-${{ github.sha }}
           path: |
             benchmarks/results/benchmark_*.json
             benchmarks/results/benchmark_*.md
