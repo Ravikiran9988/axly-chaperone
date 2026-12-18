@@ -1,0 +1,60 @@
+name: Provision named super-admin
+
+on:
+  workflow_dispatch:
+    inputs:
+      username:
+        description: "New administrator username"
+        required: true
+        default: "ravi-admin"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: provision-admin-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  create-admin:
+    name: Create named super-admin
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      CHAPERONE_ENV: production
+      CHAPERONE_DATABASE_URL: ${{ secrets.CHAPERONE_DATABASE_URL }}
+      CHAPERONE_API_KEY_PEPPER: ${{ secrets.CHAPERONE_API_KEY_PEPPER }}
+      CHAPERONE_NEW_ADMIN_PASSWORD: ${{ secrets.CHAPERONE_NEW_ADMIN_PASSWORD }}
+      ADMIN_USERNAME: ${{ inputs.username }}
+
+    steps:
+      - name: Check required secrets and username
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$CHAPERONE_DATABASE_URL" ]] || { echo "::error::Missing CHAPERONE_DATABASE_URL"; exit 1; }
+          [[ -n "$CHAPERONE_API_KEY_PEPPER" ]] || { echo "::error::Missing CHAPERONE_API_KEY_PEPPER"; exit 1; }
+          [[ -n "$CHAPERONE_NEW_ADMIN_PASSWORD" ]] || { echo "::error::Missing CHAPERONE_NEW_ADMIN_PASSWORD"; exit 1; }
+          [[ "$ADMIN_USERNAME" =~ ^[A-Za-z0-9._-]{2,64}$ ]] || { echo "::error::Invalid username format"; exit 1; }
+          [[ ${#CHAPERONE_NEW_ADMIN_PASSWORD} -ge 12 ]] || { echo "::error::Password must be at least 12 characters"; exit 1; }
+          [[ "$CHAPERONE_DATABASE_URL" == postgresql+asyncpg://* ]] || { echo "::error::Database URL must use postgresql+asyncpg://"; exit 1; }
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: Create super-admin account
+        run: python -m app.cli create-admin-user --username "$ADMIN_USERNAME" --role super_admin
