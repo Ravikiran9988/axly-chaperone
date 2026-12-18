@@ -74,10 +74,10 @@ jobs:
         working-directory: backend
         run: python -m app.benchmark.runner
 
-      - name: Upload timestamped PostgreSQL benchmark reports
+      - name: Upload isolated benchmark reports
         uses: actions/upload-artifact@v4
         with:
-          name: postgres-security-benchmark-${{ github.sha }}
+          name: isolated-security-benchmark-${{ github.sha }}
           path: |
             benchmarks/results/benchmark_*.json
             benchmarks/results/benchmark_*.md
