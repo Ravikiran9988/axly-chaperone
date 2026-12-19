@@ -77,3 +77,12 @@ async def test_hackathon_four_scenario_demo_end_to_end(
     assert report.audit_integrity["intact"] is True
     assert report.audit_integrity["tampered"] == 0
     assert report.secrets_leaked is False
+
+
+@pytest.mark.asyncio
+async def test_security_benchmark_refuses_external_database() -> None:
+    with pytest.raises(ValueError, match="External benchmark databases are disabled"):
+        await run_security_benchmark(
+            write_reports=False,
+            database_url="postgresql+asyncpg://user:password@db.example/production",
+        )

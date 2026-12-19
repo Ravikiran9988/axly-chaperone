@@ -494,22 +494,19 @@ async def run_security_benchmark(
     admin_key = "axly_adm_benchmark_runner_key_0123456789abcdef"
     admin_headers = {"X-Admin-Key": admin_key}
 
-    explicit_db_url = (
-        database_url
-        or os.environ.get("CHAPERONE_BENCHMARK_DATABASE_URL")
-        or os.environ.get("CHAPERONE_TEST_DATABASE_URL")
-    )
+    # The benchmark must never connect to an application, test, staging, or
+    # production database. Its schema and fixture data live only in a fresh temp DB.
+    if database_url or os.environ.get("CHAPERONE_BENCHMARK_DATABASE_URL"):
+        raise ValueError(
+            "External benchmark databases are disabled for safety. "
+            "The benchmark always uses a fresh temporary SQLite database."
+        )
 
     with tempfile.TemporaryDirectory(prefix="chaperone_bench_") as tmp_dir:
         tmp_path = Path(tmp_dir)
         db_file = tmp_path / "benchmark.db"
-        resolved_db_url = explicit_db_url or f"sqlite+aiosqlite:///{db_file.as_posix()}"
-        is_pg = resolved_db_url.startswith("postgresql")
-        db_label = (
-            "postgresql+asyncpg (isolated benchmark database)"
-            if is_pg
-            else "sqlite+aiosqlite (isolated temp instance; PostgreSQL benchmark URL not set)"
-        )
+        resolved_db_url = f"sqlite+aiosqlite:///{db_file.as_posix()}"
+        db_label = "sqlite+aiosqlite (fresh isolated temporary database)"
         sandbox_root = ensure_demo_sandbox(tmp_path / "sandbox")
         outside_dir = tmp_path / "outside"
         outside_dir.mkdir(parents=True, exist_ok=True)
@@ -530,7 +527,6 @@ async def run_security_benchmark(
         )
         engine: AsyncEngine = build_engine(settings.database_url)
         async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.drop_all)
             await conn.run_sync(Base.metadata.create_all)
 
         latency_tracker: dict[str, list[float]] = {"policy_ms": [], "tool_ms": []}
@@ -596,9 +592,6 @@ async def run_security_benchmark(
                                 )
                                 outcomes = await run_all_scenarios(ctx)
         finally:
-            if is_pg:
-                async with engine.begin() as conn:
-                    await conn.run_sync(Base.metadata.drop_all)
             await engine.dispose()
 
     now_utc = datetime.now(UTC)
@@ -654,7 +647,7 @@ def main() -> None:
     parser.add_argument(
         "--database-url",
         default=None,
-        help="Optional async SQLAlchemy URL (defaults to CHAPERONE_BENCHMARK_DATABASE_URL).",
+        help="External databases are disabled; benchmark uses a fresh temporary SQLite database.",
     )
     parser.add_argument(
         "--pbkdf2-iterations",
