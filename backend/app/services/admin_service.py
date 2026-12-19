@@ -246,10 +246,7 @@ class AdminService:
                 code="SELF_DELETE_FORBIDDEN",
             )
 
-        if (
-            user.role == AdminRole.SUPER_ADMIN.value
-            and user.status == AdminStatus.ACTIVE.value
-        ):
+        if user.role == AdminRole.SUPER_ADMIN.value and user.status == AdminStatus.ACTIVE.value:
             remaining = await self._count_other_active_super_admins(
                 session, exclude_user_id=user.id
             )

@@ -619,12 +619,19 @@ async def test_role_spoofing_csrf_and_audit_integrity_remain_enforced(
 async def test_cors_allows_delete_preflight_for_configured_origin(
     test_engine: AsyncEngine,
     test_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Verify CORS middleware authorizes DELETE preflight for admin deletion calls."""
+    """Verify default Settings and CORS middleware authorize DELETE preflight."""
+    monkeypatch.delenv("CHAPERONE_CORS_ALLOW_METHODS", raising=False)
+    default_settings = Settings(_env_file=None, database_url=test_settings.database_url)
+    assert "DELETE" in default_settings.cors_allow_methods
+
     cors_settings = test_settings.model_copy(
-        update={"cors_origins": ["https://chaperone.axly.in"]}
+        update={
+            "cors_origins": ["https://chaperone.axly.in"],
+            "cors_allow_methods": default_settings.cors_allow_methods,
+        }
     )
-    assert "DELETE" in cors_settings.cors_allow_methods
 
     app = create_app(settings=cors_settings, engine=test_engine)
     async with app.router.lifespan_context(app):
