@@ -3,15 +3,24 @@
 from __future__ import annotations
 
 import pytest
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.config import Settings
 from app.core.security import generate_agent_api_key, hash_password
+from app.main import create_app
 from app.models.admin import AdminSession, AdminUser
 from app.models.agent import Agent
-from app.models.enums import AdminRole, AdminStatus, AgentStatus, PolicyDecision, RiskLevel
+from app.models.audit import AuditEvent
+from app.models.enums import (
+    AdminRole,
+    AdminStatus,
+    AgentStatus,
+    AuditEventType,
+    PolicyDecision,
+    RiskLevel,
+)
 from app.models.policy import Policy
 from app.models.tool import Tool
 from app.services.audit_service import AuditService
@@ -251,6 +260,50 @@ async def test_super_admin_lifecycle_user_creation_and_session_revocation(
     assert self_disable.status_code == 409
     assert self_disable.json()["error"]["code"] == "SELF_DISABLE_FORBIDDEN"
 
+    # Anti-self-delete safeguard
+    self_delete = await client.delete(
+        f"/api/v1/auth/users/{super_admin.id}",
+        headers=sa_write,
+    )
+    assert self_delete.status_code == 409
+    assert self_delete.json()["error"]["code"] == "SELF_DELETE_FORBIDDEN"
+
+    # Super Admin can delete Normal Admin and purge its sessions while recording audit trail
+    na_read_3, _na_write_3, _na_sess_3 = await _login_headers(
+        client,
+        username="ops-normal-01",
+        password="NormalStrongPassword123!",
+    )
+    delete_normal = await client.delete(
+        f"/api/v1/auth/users/{created_normal['id']}",
+        headers=sa_write,
+    )
+    assert delete_normal.status_code == 200, delete_normal.text
+    delete_payload = delete_normal.json()
+    assert delete_payload["deleted"] is True
+    assert delete_payload["username"] == "ops-normal-01"
+    assert delete_payload["revoked_sessions"] >= 1
+
+    # Deleted user's session and credentials no longer work
+    assert (await client.get("/api/v1/auth/session", headers=na_read_3)).status_code == 401
+    assert (
+        await client.post(
+            "/api/v1/auth/login",
+            json={"username": "ops-normal-01", "password": "NormalStrongPassword123!"},
+        )
+    ).status_code == 401
+    remaining_users = (await client.get("/api/v1/auth/users", headers=sa_read)).json()
+    assert all(u["username"] != "ops-normal-01" for u in remaining_users)
+    delete_audit = (
+        await db_session.execute(
+            select(AuditEvent).where(
+                AuditEvent.event_type == AuditEventType.ADMIN_USER_DELETED.value,
+                AuditEvent.resource == "admin_users/ops-normal-01",
+            )
+        )
+    ).scalar_one_or_none()
+    assert delete_audit is not None
+
     # Verify hackathon-demo remained disabled and ravi-admin remained active
     db_demo = (
         await db_session.execute(select(AdminUser).where(AdminUser.id == disabled_demo.id))
@@ -293,6 +346,13 @@ async def test_last_active_super_admin_cannot_be_disabled_or_demoted(
     )
     assert disable_resp.status_code == 409
     assert disable_resp.json()["error"]["code"] == "LAST_SUPER_ADMIN_PROTECTED"
+
+    delete_resp = await client.delete(
+        f"/api/v1/auth/users/{sole_super.id}",
+        headers=admin_headers,
+    )
+    assert delete_resp.status_code == 409
+    assert delete_resp.json()["error"]["code"] == "LAST_SUPER_ADMIN_PROTECTED"
 
 
 @pytest.mark.asyncio
@@ -373,6 +433,18 @@ async def test_normal_admin_restrictions_and_permitted_operations(
         headers=na_write,
     )
     assert disable_super.status_code == 403
+
+    delete_super = await client.delete(
+        f"/api/v1/auth/users/{super_admin.id}",
+        headers=na_write,
+    )
+    assert delete_super.status_code == 403
+
+    delete_self_na = await client.delete(
+        f"/api/v1/auth/users/{normal_admin.id}",
+        headers=na_write,
+    )
+    assert delete_self_na.status_code == 403
 
     # Normal Admin cannot view or mutate global security settings
     assert (await client.get("/api/v1/security-settings", headers=na_read)).status_code == 403
@@ -516,6 +588,12 @@ async def test_role_spoofing_csrf_and_audit_integrity_remain_enforced(
     )
     assert missing_csrf.status_code == 403
 
+    missing_csrf_delete = await client.delete(
+        "/api/v1/auth/users/00000000-0000-0000-0000-000000000001",
+        headers=sa_read,
+    )
+    assert missing_csrf_delete.status_code == 403
+
     # Tampered/forged session cookie cannot authenticate
     assert (
         await client.get(
@@ -535,3 +613,33 @@ async def test_role_spoofing_csrf_and_audit_integrity_remain_enforced(
 
     all_sessions = list((await db_session.execute(select(AdminSession))).scalars().all())
     assert len(all_sessions) >= 2
+
+
+@pytest.mark.asyncio
+async def test_cors_allows_delete_preflight_for_configured_origin(
+    test_engine: AsyncEngine,
+    test_settings: Settings,
+) -> None:
+    """Verify CORS middleware authorizes DELETE preflight for admin deletion calls."""
+    cors_settings = test_settings.model_copy(
+        update={"cors_origins": ["https://chaperone.axly.in"]}
+    )
+    assert "DELETE" in cors_settings.cors_allow_methods
+
+    app = create_app(settings=cors_settings, engine=test_engine)
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://testserver",
+        ) as cors_client:
+            preflight = await cors_client.options(
+                "/api/v1/auth/users/00000000-0000-0000-0000-000000000001",
+                headers={
+                    "Origin": "https://chaperone.axly.in",
+                    "Access-Control-Request-Method": "DELETE",
+                    "Access-Control-Request-Headers": "Content-Type,X-CSRF-Token",
+                },
+            )
+            assert preflight.status_code == 200
+            allow_methods = preflight.headers.get("access-control-allow-methods", "")
+            assert "DELETE" in allow_methods

@@ -77,6 +77,7 @@ _AUDIT_STAGE_LABELS: dict[str, str] = {
     AuditEventType.VERIFICATION_COMPLETED.value: "Independent Verification",
     AuditEventType.ADMIN_USER_CREATED.value: "Admin Account Created",
     AuditEventType.ADMIN_USER_UPDATED.value: "Admin Account Updated",
+    AuditEventType.ADMIN_USER_DELETED.value: "Admin Account Deleted",
     AuditEventType.ADMIN_SESSION_REVOKED.value: "Admin Session Revoked",
     AuditEventType.SECURITY_SETTINGS_UPDATED.value: "Security Settings Updated",
     AuditEventType.EVALUATION_RUN_STARTED.value: "Security Evaluation Started",

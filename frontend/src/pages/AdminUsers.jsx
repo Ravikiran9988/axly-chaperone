@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { KeyRound, Plus, RefreshCw, ShieldOff, UserPlus, Users } from 'lucide-react';
+import { KeyRound, Plus, RefreshCw, ShieldOff, Trash2, UserPlus, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import {
   useAdminSessionsQuery,
   useAdminUsersQuery,
   useCreateAdminUserMutation,
+  useDeleteAdminUserMutation,
   useRevokeAdminSessionMutation,
   useRevokeUserSessionsMutation,
   useUpdateAdminUserMutation,
@@ -39,6 +40,7 @@ export function AdminUsers() {
 
   const createMutation = useCreateAdminUserMutation();
   const updateMutation = useUpdateAdminUserMutation();
+  const deleteMutation = useDeleteAdminUserMutation();
   const revokeUserMutation = useRevokeUserSessionsMutation();
   const revokeSessionMutation = useRevokeAdminSessionMutation();
 
@@ -49,6 +51,7 @@ export function AdminUsers() {
   const [formError, setFormError] = useState('');
 
   const [statusConfirmTarget, setStatusConfirmTarget] = useState(null);
+  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
 
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
@@ -113,6 +116,20 @@ export function AdminUsers() {
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!deleteConfirmTarget) return;
+    try {
+      const res = await deleteMutation.mutateAsync(deleteConfirmTarget.id);
+      toast.success(
+        'Administrator deleted',
+        res?.message || `${deleteConfirmTarget.username} permanently deleted.`
+      );
+      setDeleteConfirmTarget(null);
+    } catch (err) {
+      toast.error('Deletion blocked', err.message || 'Unable to delete administrator account.');
+    }
+  };
+
   const handleRevokeAllUserSessions = async (targetUser) => {
     try {
       const res = await revokeUserMutation.mutateAsync(targetUser.id);
@@ -166,7 +183,7 @@ export function AdminUsers() {
           <div>
             <CardTitle>Administrator Directory</CardTitle>
             <CardDescription>
-              Disabling an account or changing its role automatically revokes its active sessions. Self-demotion and last Super Admin removal are blocked server-side.
+              Manage administrator roles, disable or delete non-sole accounts, and revoke active sessions. Self-modification and last Super Admin removal are blocked server-side.
             </CardDescription>
           </div>
           <Badge tone="info">{users.length} accounts</Badge>
@@ -194,7 +211,12 @@ export function AdminUsers() {
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)]">
                   {users.map((row) => {
-                    const isSelf = Boolean(currentUser?.userId && currentUser.userId === row.id);
+                    const isSelf = Boolean(
+                      (currentUser?.userId && currentUser.userId === row.id) ||
+                        (currentUser?.authScheme === 'session_cookie' &&
+                          currentUser?.reviewerId &&
+                          currentUser.reviewerId === row.username)
+                    );
                     const isActive = row.status === 'active';
                     return (
                       <tr key={row.id} className="hover:bg-hovertint/50">
@@ -238,12 +260,26 @@ export function AdminUsers() {
                             </Button>
                             <Button
                               size="xs"
-                              variant={isActive ? 'danger' : 'success'}
+                              variant={isActive ? 'outline' : 'success'}
                               disabled={isSelf || updateMutation.isPending}
                               onClick={() => setStatusConfirmTarget(row)}
                             >
                               <ShieldOff className="h-3 w-3" aria-hidden="true" />
                               {isActive ? 'Disable' : 'Enable'}
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="danger"
+                              disabled={isSelf || deleteMutation.isPending}
+                              title={
+                                isSelf
+                                  ? 'Cannot delete your own active account'
+                                  : `Delete ${row.username}`
+                              }
+                              onClick={() => setDeleteConfirmTarget(row)}
+                            >
+                              <Trash2 className="h-3 w-3" aria-hidden="true" />
+                              Delete
                             </Button>
                           </div>
                         </td>
@@ -275,7 +311,18 @@ export function AdminUsers() {
             </div>
           ) : sessionsQuery.isError ? (
             <div className="p-5">
-              <ErrorState error={sessionsQuery.error} onRetry={sessionsQuery.refetch} />
+              <ErrorState
+                error={
+                  sessionsQuery.error?.status === 404
+                    ? {
+                        ...sessionsQuery.error,
+                        message:
+                          'Session inventory endpoint (/api/v1/auth/sessions) returned 404 Not Found. Confirm the backend service has deployed the latest build and applied Alembic migrations.',
+                      }
+                    : sessionsQuery.error
+                }
+                onRetry={sessionsQuery.refetch}
+              />
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -428,6 +475,18 @@ export function AdminUsers() {
             : 'Re-enabling allows this administrator to authenticate again with existing credentials.'
         }
         confirmLabel={statusConfirmTarget?.status === 'active' ? 'Disable & Revoke' : 'Enable Account'}
+      />
+
+      {/* Delete Account Confirmation */}
+      <ConfirmDialog
+        open={Boolean(deleteConfirmTarget)}
+        onClose={() => setDeleteConfirmTarget(null)}
+        onConfirm={handleConfirmDelete}
+        isLoading={deleteMutation.isPending}
+        variant="danger"
+        title={`Delete ${deleteConfirmTarget?.username}?`}
+        message="This permanently removes the administrator account and terminates all of its active sessions. Existing append-only audit logs remain intact, and removing yourself or the last active Super Admin is blocked."
+        confirmLabel="Delete Account"
       />
     </div>
   );

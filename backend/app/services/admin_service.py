@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -223,6 +223,93 @@ class AdminService:
             event_type=AuditEventType.ADMIN_USER_UPDATED,
         )
         return user
+
+    async def delete_user(
+        self,
+        session: AsyncSession,
+        *,
+        user_id: UUID,
+        actor: AdminPrincipal,
+        correlation_id: str,
+    ) -> tuple[str, int]:
+        """Permanently delete an administrator account and its server-managed sessions."""
+        user = (
+            await session.execute(select(AdminUser).where(AdminUser.id == user_id))
+        ).scalar_one_or_none()
+        if user is None:
+            raise ResourceNotFoundError(f"Admin user '{user_id}' not found.")
+
+        is_self = actor.user_id is not None and actor.user_id == user.id
+        if is_self:
+            raise ConflictError(
+                "Cannot delete your own active administrator account.",
+                code="SELF_DELETE_FORBIDDEN",
+            )
+
+        if (
+            user.role == AdminRole.SUPER_ADMIN.value
+            and user.status == AdminStatus.ACTIVE.value
+        ):
+            remaining = await self._count_other_active_super_admins(
+                session, exclude_user_id=user.id
+            )
+            if remaining == 0:
+                raise ConflictError(
+                    "Cannot delete the last active Super Admin account.",
+                    code="LAST_SUPER_ADMIN_PROTECTED",
+                )
+
+        target_username = user.username
+        target_role = user.role
+        target_status = user.status
+        active_sessions_count = int(
+            (
+                await session.execute(
+                    select(func.count())
+                    .select_from(AdminSession)
+                    .where(
+                        AdminSession.admin_user_id == user.id,
+                        AdminSession.revoked_at.is_(None),
+                    )
+                )
+            ).scalar_one()
+        )
+
+        # Explicitly purge linked session rows before removing the user so SQLite
+        # (without PRAGMA foreign_keys=ON) and PostgreSQL match identically.
+        await session.execute(delete(AdminSession).where(AdminSession.admin_user_id == user.id))
+        await session.delete(user)
+        await session.commit()
+
+        now = datetime.now(UTC)
+        await self._audit.record_event(
+            session,
+            correlation_id=correlation_id,
+            agent_id=None,
+            tool_name="admin_rbac",
+            action="delete_user",
+            resource=f"admin_users/{target_username}",
+            decision=PolicyDecision.ALLOW,
+            reason=(
+                f"Deleted administrator account '{target_username}' (role={target_role}, "
+                f"status={target_status}, revoked {active_sessions_count} active session(s))."
+            ),
+            policy_id=None,
+            policy_version=None,
+            policy_metadata={
+                "target_user_id": str(user_id),
+                "deleted_username": target_username,
+                "deleted_role": target_role,
+                "deleted_status": target_status,
+                "revoked_sessions": active_sessions_count,
+            },
+            reviewer_id=actor.reviewer_id,
+            reviewed_at=now,
+            execution_status=ExecutionStatus.EXECUTED,
+            verification_status=VerificationStatus.VERIFIED,
+            event_type=AuditEventType.ADMIN_USER_DELETED,
+        )
+        return target_username, active_sessions_count
 
     async def list_sessions(
         self,

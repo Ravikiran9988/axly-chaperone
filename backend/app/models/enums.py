@@ -96,6 +96,7 @@ class AuditEventType(StrEnum):
     VERIFICATION_COMPLETED = "verification_completed"
     ADMIN_USER_CREATED = "admin_user_created"
     ADMIN_USER_UPDATED = "admin_user_updated"
+    ADMIN_USER_DELETED = "admin_user_deleted"
     ADMIN_SESSION_REVOKED = "admin_session_revoked"
     SECURITY_SETTINGS_UPDATED = "security_settings_updated"
     EVALUATION_RUN_STARTED = "evaluation_run_started"

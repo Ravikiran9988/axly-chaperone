@@ -18,6 +18,13 @@ export async function updateAdminUser(userId, payload) {
   return data;
 }
 
+export async function deleteAdminUser(userId) {
+  const { data } = await apiClient.delete(
+    `/api/v1/auth/users/${encodeURIComponent(userId)}`
+  );
+  return data;
+}
+
 export async function listAdminSessions(params = {}) {
   const { data } = await apiClient.get('/api/v1/auth/sessions', {
     params: cleanParams(params),

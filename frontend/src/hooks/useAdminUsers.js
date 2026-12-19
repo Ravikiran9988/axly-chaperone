@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createAdminUser,
+  deleteAdminUser,
   listAdminSessions,
   listAdminUsers,
   revokeAdminSession,
@@ -39,6 +40,18 @@ export function useUpdateAdminUserMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ userId, payload }) => updateAdminUser(userId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-sessions'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboards'] });
+    },
+  });
+}
+
+export function useDeleteAdminUserMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteAdminUser,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
       queryClient.invalidateQueries({ queryKey: ['admin-sessions'] });

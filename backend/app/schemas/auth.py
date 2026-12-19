@@ -108,6 +108,18 @@ class AdminUserResponse(BaseModel):
     updated_at: datetime
 
 
+class AdminUserDeleteResponse(BaseModel):
+    """Confirmation of permanent administrator account deletion and session cleanup."""
+
+    model_config = ConfigDict(frozen=True)
+
+    deleted: Literal[True] = True
+    user_id: UUID
+    username: str
+    revoked_sessions: int = Field(ge=0)
+    message: str
+
+
 class AdminSessionInfoResponse(BaseModel):
     """Safe server-side session record for Super Admin session governance."""
 
