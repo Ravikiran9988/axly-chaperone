@@ -9,10 +9,13 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db_session
+from app.core.exceptions import AuthorizationError
 from app.models.enums import AuditEventType, PolicyDecision, VerificationStatus
 from app.schemas.audit import AuditEventResponse, AuditIntegrityResponse
 from app.schemas.common import PaginatedResponse
-from app.security.authorization import require_admin
+from app.security.authentication import AdminPrincipal
+from app.security.authorization import require_admin, require_audit_integrity
+from app.security.permissions import Permission, has_permission
 from app.services.audit_service import AuditService
 
 router = APIRouter(
@@ -21,6 +24,7 @@ router = APIRouter(
     dependencies=[Depends(require_admin)],
 )
 _audit_service = AuditService()
+_SYSTEM_ONLY_AUDIT_TOOLS = frozenset({"admin_rbac", "security_settings", "security_evaluation"})
 
 
 @router.get(
@@ -39,9 +43,11 @@ async def list_audit_events(
     event_type: AuditEventType | None = Query(default=None),
     approval_id: UUID | None = Query(default=None),
     order: Literal["asc", "desc"] = Query(default="desc"),
+    principal: AdminPrincipal = Depends(require_admin),
     session: AsyncSession = Depends(get_db_session),
 ) -> PaginatedResponse[AuditEventResponse]:
-    """Query append-only gateway audit records (update/delete are intentionally unavailable)."""
+    """Query append-only gateway audit records within the caller's RBAC scope."""
+    include_system_events = has_permission(principal.role, Permission.AUDIT_SYSTEM_SCOPE_VIEW)
     items, total = await _audit_service.list_events(
         session,
         page=page,
@@ -53,6 +59,7 @@ async def list_audit_events(
         verification_status=verification_status,
         event_type=event_type,
         approval_id=approval_id,
+        include_system_events=include_system_events,
         order=order,
     )
     return PaginatedResponse.create(
@@ -66,10 +73,11 @@ async def list_audit_events(
 @router.get(
     "/integrity",
     response_model=AuditIntegrityResponse,
-    summary="Verify cryptographic chained integrity of audit events",
+    summary="Verify cryptographic chained integrity of audit events (Super Admin only)",
 )
 async def verify_audit_integrity(
     limit: int | None = Query(default=None, ge=1, le=50_000),
+    _principal: AdminPrincipal = Depends(require_audit_integrity),
     session: AsyncSession = Depends(get_db_session),
 ) -> AuditIntegrityResponse:
     """Recompute chained SHA-256 digests from the earliest record onward."""
@@ -84,8 +92,16 @@ async def verify_audit_integrity(
 )
 async def get_audit_event(
     event_id: UUID,
+    principal: AdminPrincipal = Depends(require_admin),
     session: AsyncSession = Depends(get_db_session),
 ) -> AuditEventResponse:
-    """Retrieve an immutable audit record by UUID."""
+    """Retrieve an immutable audit record by UUID within the caller's RBAC scope."""
     event = await _audit_service.get_event(session, event_id)
+    if event.tool_name in _SYSTEM_ONLY_AUDIT_TOOLS and not has_permission(
+        principal.role, Permission.AUDIT_SYSTEM_SCOPE_VIEW
+    ):
+        raise AuthorizationError(
+            "Role is not permitted to inspect system-level administrative audit events.",
+            code="INSUFFICIENT_ROLE",
+        )
     return AuditEventResponse.model_validate(event)

@@ -55,3 +55,10 @@ Alembic revisions are stored under `backend/alembic/versions/`:
 - [REST and MCP API Examples](api-examples.md)
 - [Security Model & Threat Boundaries](security-model.md)
 - [Deployment & Hardening](deployment.md)
+
+
+## Role Separation & Phase 1 Evaluation Control Plane Extensions
+
+- **Backend RBAC (`app.security.permissions`, `app.services.admin_service`, `app.services.security_settings_service`)**: Enforces centralized `Permission` capability checks across admin user management, session revocation, security settings, dashboards (`/api/v1/dashboards/super-admin`, `/api/v1/dashboards/normal-admin`), audit log system-scope filtering, and Phase 1 evaluation APIs (`/api/v1/evaluations/*`).
+- **Isolated Phase 1 Evaluation (`app.evaluation.*`)**: Executes seeded multi-category prompt-injection and policy-enforcement simulations exclusively against temporary SQLite databases and sandbox directories (`ephemeral_sqlite_sandbox`), reporting aggregate metrics, category breakdowns, and SHA-256 verified JSON/Markdown exports.
+- **Role-Separated Frontend (`frontend/src/pages/*`)**: Routes `super_admin` to `/overview`, `/admin/users`, `/security-settings`, and `/evaluation`, while routing `normal_admin` strictly to `/ops` (`NormalAdminDashboard`) with dedicated sidebar navigation and `ProtectedRoute` URL guards.

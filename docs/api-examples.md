@@ -258,3 +258,37 @@ These names reflect the current MCP input schemas. The database adapter operates
 | GET | /api/v1/audit-events/integrity | Verify the audit hash chain (admin session required) |
 
 For the full route list and request models, use the interactive API docs at /docs in a non-production environment.
+
+
+## RBAC & Dynamic Security Evaluation API Endpoints
+
+All state-changing endpoints require an active `HttpOnly` `chaperone_session` cookie and matching `X-CSRF-Token` header.
+
+### Administrator & Session Governance (`super_admin` only)
+
+- `GET /api/v1/auth/users`: List administrator accounts (never exposes `password_hash`).
+- `POST /api/v1/auth/users`: Create a `normal_admin` (default) or authorized `super_admin` account.
+- `PATCH /api/v1/auth/users/{user_id}`: Enable/disable accounts or update roles (revokes active sessions; blocks self-demotion and last active Super Admin removal).
+- `GET /api/v1/auth/sessions`: Inspect active and revoked administrator sessions (excludes `token_hash` and `csrf_token`).
+- `POST /api/v1/auth/users/{user_id}/revoke-sessions`: Revoke all sessions held by a user.
+- `POST /api/v1/auth/sessions/{session_id}/revoke`: Revoke a specific session by UUID.
+
+### Global Security Settings (`super_admin` only)
+
+- `GET /api/v1/security-settings`: Retrieve mutable governance bounds and sanitized posture flags (`csrf_enforced`, `audit_append_only`, `pepper_configured`).
+- `PATCH /api/v1/security-settings`: Update `approval_ttl_seconds`, `admin_session_ttl_seconds`, `require_approval_for_high_risk`, or evaluation limits.
+
+### Role-Separated Dashboards
+
+- `GET /api/v1/dashboards/super-admin`: Super Admin executive health, user/session stats, tool capabilities, settings, and latest evaluation (`super_admin` only).
+- `GET /api/v1/dashboards/normal-admin`: Operational dashboard returning scoped health, permitted MCP tools, approval queue, scoped audit events, and read-only operational TTL (`normal_admin` and authorized operational roles).
+
+### Phase 1 Dynamic Security Evaluation (`super_admin` only)
+
+- `GET /api/v1/evaluations/categories`: List available attack categories.
+- `POST /api/v1/evaluations/runs`: Launch an isolated evaluation (`seed`, `categories`, `scenarios_per_category`, `include_legitimate_calibration`, `use_llm_assist`, `run_in_background`). Returns `202 Accepted`.
+- `GET /api/v1/evaluations/runs`: List paginated evaluation history.
+- `GET /api/v1/evaluations/runs/{run_id}`: Inspect run status, metrics, and report SHA-256 digests.
+- `GET /api/v1/evaluations/runs/{run_id}/results`: Filter scenario outcomes by `passed`, `category`, or `classification`.
+- `GET /api/v1/evaluations/runs/{run_id}/metrics`: Retrieve aggregate metrics and explicit limitations.
+- `GET /api/v1/evaluations/runs/{run_id}/export?format=json|markdown`: Download sanitized JSON or Markdown evaluation reports.

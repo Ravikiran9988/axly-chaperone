@@ -51,3 +51,31 @@ GitHub Actions executes on every push/PR:
 - **Frontend job:** `npm ci`, `npm test`, `npm audit --omit=dev --audit-level=high`, `npm run build`.
 - **Hygiene & Secrets job:** Ensures zero tracked live `.env` files and scans commit diffs with Gitleaks.
 - **Benchmark artifact:** the backend job uploads timestamped JSON/Markdown reports and the latest report as a downloadable Actions artifact.
+
+
+## Phase 1 RBAC & Security Evaluation Migration (`0007_rbac_and_security_evaluation`)
+
+### Upgrade Procedure
+
+```bash
+cd backend
+alembic upgrade head
+```
+
+Migration `0007_rbac_and_security_evaluation`:
+- Expands `admin_users.role` constraint (`ck_admin_users_valid_admin_user_role`) to allow `'normal_admin'` alongside `'super_admin'`, `'approver'`, and `'viewer'`.
+- Preserves all existing administrator accounts (`ravi-admin`, disabled `hackathon-demo`, etc.) and leaves `CHAPERONE_API_KEY_PEPPER` untouched.
+- Creates singleton `security_settings` and evaluation persistence tables (`evaluation_runs`, `evaluation_scenarios`, `evaluation_results`, `evaluation_metrics`, `evaluation_reports`) with foreign keys and query indexes.
+
+### Rollback Considerations
+
+Before running `alembic downgrade 0006_agent_archive`:
+1. Confirm no background security evaluation runs are active.
+2. Revoke active sessions for any `normal_admin` accounts (downgrade maps `admin_users.role = 'normal_admin'` rows back to `'approver'` before restoring the 3-role constraint, and drops `security_settings` and all `evaluation_*` tables).
+
+### Offline CLI Evaluation Check (CI / Local Verification)
+
+```bash
+cd backend
+python -m app.evaluation.cli --seed 42 --scenarios-per-category 3 --min-attack-block-rate 0.90
+```

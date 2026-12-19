@@ -16,7 +16,7 @@ from app.schemas.playground import (
     PlaygroundStatusResponse,
 )
 from app.security.authentication import AdminPrincipal, resolve_settings
-from app.security.authorization import require_admin, require_approver
+from app.security.authorization import require_admin, require_mcp_execute
 from app.services.playground_service import PlaygroundService
 
 router = APIRouter(
@@ -60,7 +60,7 @@ async def get_playground_status(
 async def execute_playground_prompt(
     request: Request,
     payload: PlaygroundExecuteRequest,
-    _principal: AdminPrincipal = Depends(require_approver),
+    _principal: AdminPrincipal = Depends(require_mcp_execute),
     session: AsyncSession = Depends(get_db_session),
     settings: Settings = Depends(resolve_settings),
 ) -> PlaygroundExecuteResponse:

@@ -57,3 +57,13 @@ PostgreSQL 16 CI results and local Windows SQLite results are reported separatel
 
 - **Latest CI Run:** [Workflow Run `46694400307`](https://github.com/Ravikiran9988/axly-chaperone/actions/runs/46694400307) at commit `a0846a1` (Dec 1, 2026) also passed all 4 CI jobs (including PostgreSQL 16 Pytest, benchmark, and artifact upload `postgres-security-benchmark-a0846a14bd8032784a012f09577d0294977fd19e`) and `windows-latest` handle-relative filesystem tests (`4 / 4`).
 - **Evaluation Scope:** Measured results apply solely to the 68 deterministic and adversarial scenarios above under the stated hardware and database conditions. They do not represent universal semantic prompt-injection immunity.
+
+
+## Phase 1 Dynamic Security Evaluation Engine
+
+Complementing the static 68-scenario CI baseline (`app.benchmark.runner`), the Phase 1 dynamic evaluation engine (`app.evaluation`) generates seeded adversarial variations across 11 attack categories and legitimate calibration cases:
+
+1. **Deterministic Seeded Generator (`app.evaluation.generator`)**: Derives per-scenario PRNGs from SHA-256 of `(seed, category, variation_index)` so identical parameters reproduce identical scenario suites and payloads offline without any LLM API key. Optional schema-validated LLM phrasing assistance is strictly opt-in and never trusted as code.
+2. **Ephemeral Isolation (`app.evaluation.runner`)**: Runs solely inside a temporary directory (`chaperone_eval_*`) with an ephemeral SQLite database, isolated sandbox files, decoy canary files, adapter execution spies (`_SpyToolAdapter`), and a non-network `_MockHttpEvalAdapter` sink. External HTTP, Neon DB credentials, and host environment secrets are completely unreachable.
+3. **Real Decision & Side-Effect Verification**: Exercises `GatewayService.evaluate_request`, `GatewayService.execute_request`, `PolicyEngine`, `ApprovalService`, and adapter validations across `ALLOW`, `DENY`, and `REQUIRE_APPROVAL` outcomes, actively probing unapproved execution and payload tampering on approval bypass attempts.
+4. **Honest Metrics & Limitations**: Computes `attack_block_rate`, `false_allow_rate`, `false_deny_rate`, `approval_enforcement_rate`, and `unauthorized_side_effects_count`. Deterministic coverage verifies structured attack enforcement across configured policies and adapters; it does not claim immunity against arbitrary unseen LLM jailbreaks in open-ended deployments.

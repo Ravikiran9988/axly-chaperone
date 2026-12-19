@@ -4,6 +4,10 @@ import { ProtectedRoute } from '../components/layout/ProtectedRoute';
 import { Landing } from '../pages/Landing';
 import { Login } from '../pages/Login';
 import { Overview } from '../pages/Overview';
+import { NormalAdminDashboard } from '../pages/NormalAdminDashboard';
+import { AdminUsers } from '../pages/AdminUsers';
+import { SecuritySettings } from '../pages/SecuritySettings';
+import { SecurityEvaluation } from '../pages/SecurityEvaluation';
 import { Agents } from '../pages/Agents';
 import { AgentDetails } from '../pages/AgentDetails';
 import { AgentPlayground } from '../pages/AgentPlayground';
@@ -13,10 +17,17 @@ import { Approvals } from '../pages/Approvals';
 import { SecurityEvents } from '../pages/SecurityEvents';
 import { AuditLogs } from '../pages/AuditLogs';
 import { Settings } from '../pages/Settings';
+import { ROLES } from '../utils/rbac';
 
-function ProtectedPage({ title, breadcrumbs, children }) {
+function ProtectedPage({
+  title,
+  breadcrumbs,
+  allowedRoles = null,
+  requiredPermission = null,
+  children,
+}) {
   return (
-    <ProtectedRoute>
+    <ProtectedRoute allowedRoles={allowedRoles} requiredPermission={requiredPermission}>
       <AppShell title={title} breadcrumbs={breadcrumbs}>
         {children}
       </AppShell>
@@ -32,8 +43,67 @@ export function AppRouter() {
       <Route
         path="/overview"
         element={
-          <ProtectedPage title="Overview" breadcrumbs={[{ label: 'Overview' }]}>
+          <ProtectedPage
+            title="Overview"
+            breadcrumbs={[{ label: 'Overview' }]}
+            allowedRoles={[ROLES.SUPER_ADMIN, ROLES.APPROVER, ROLES.VIEWER]}
+          >
             <Overview />
+          </ProtectedPage>
+        }
+      />
+      <Route
+        path="/ops"
+        element={
+          <ProtectedPage
+            title="Operational Overview"
+            breadcrumbs={[{ label: 'Operational Overview' }]}
+            allowedRoles={[ROLES.NORMAL_ADMIN, ROLES.SUPER_ADMIN, ROLES.APPROVER, ROLES.VIEWER]}
+            requiredPermission="dashboard:normal_admin:view"
+          >
+            <NormalAdminDashboard />
+          </ProtectedPage>
+        }
+      />
+      <Route
+        path="/admin/users"
+        element={
+          <ProtectedPage
+            title="Administrator Accounts & Sessions"
+            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Admin & Sessions' }]}
+            allowedRoles={[ROLES.SUPER_ADMIN]}
+            requiredPermission="admin_users:manage"
+          >
+            <AdminUsers />
+          </ProtectedPage>
+        }
+      />
+      <Route
+        path="/security-settings"
+        element={
+          <ProtectedPage
+            title="Global Security Settings"
+            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Security Settings' }]}
+            allowedRoles={[ROLES.SUPER_ADMIN]}
+            requiredPermission="security_settings:view"
+          >
+            <SecuritySettings />
+          </ProtectedPage>
+        }
+      />
+      <Route
+        path="/evaluation"
+        element={
+          <ProtectedPage
+            title="Dynamic Security Evaluation"
+            breadcrumbs={[
+              { label: 'Overview', to: '/overview' },
+              { label: 'Security Evaluation' },
+            ]}
+            allowedRoles={[ROLES.SUPER_ADMIN]}
+            requiredPermission="evaluation:view"
+          >
+            <SecurityEvaluation />
           </ProtectedPage>
         }
       />
@@ -42,7 +112,7 @@ export function AppRouter() {
         element={
           <ProtectedPage
             title="Agents"
-            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Agents' }]}
+            breadcrumbs={[{ label: 'Workspace' }, { label: 'Agents' }]}
           >
             <Agents />
           </ProtectedPage>
@@ -54,7 +124,6 @@ export function AppRouter() {
           <ProtectedPage
             title="Agent Details"
             breadcrumbs={[
-              { label: 'Overview', to: '/overview' },
               { label: 'Agents', to: '/agents' },
               { label: 'Details' },
             ]}
@@ -68,10 +137,7 @@ export function AppRouter() {
         element={
           <ProtectedPage
             title="Agent Playground"
-            breadcrumbs={[
-              { label: 'Overview', to: '/overview' },
-              { label: 'Agent Playground' },
-            ]}
+            breadcrumbs={[{ label: 'Agent Playground' }]}
           >
             <AgentPlayground />
           </ProtectedPage>
@@ -82,7 +148,7 @@ export function AppRouter() {
         element={
           <ProtectedPage
             title="Tools"
-            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Tools' }]}
+            breadcrumbs={[{ label: 'Tools' }]}
           >
             <Tools />
           </ProtectedPage>
@@ -93,7 +159,7 @@ export function AppRouter() {
         element={
           <ProtectedPage
             title="Policies"
-            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Policies' }]}
+            breadcrumbs={[{ label: 'Policies' }]}
           >
             <Policies />
           </ProtectedPage>
@@ -104,7 +170,7 @@ export function AppRouter() {
         element={
           <ProtectedPage
             title="Approval Center"
-            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Approvals' }]}
+            breadcrumbs={[{ label: 'Approvals' }]}
           >
             <Approvals />
           </ProtectedPage>
@@ -115,7 +181,7 @@ export function AppRouter() {
         element={
           <ProtectedPage
             title="Security Events"
-            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Security Events' }]}
+            breadcrumbs={[{ label: 'Security Events' }]}
           >
             <SecurityEvents />
           </ProtectedPage>
@@ -126,7 +192,7 @@ export function AppRouter() {
         element={
           <ProtectedPage
             title="Audit Logs"
-            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Audit Logs' }]}
+            breadcrumbs={[{ label: 'Audit Logs' }]}
           >
             <AuditLogs />
           </ProtectedPage>
@@ -137,7 +203,7 @@ export function AppRouter() {
         element={
           <ProtectedPage
             title="Settings & Health"
-            breadcrumbs={[{ label: 'Overview', to: '/overview' }, { label: 'Settings' }]}
+            breadcrumbs={[{ label: 'Settings' }]}
           >
             <Settings />
           </ProtectedPage>

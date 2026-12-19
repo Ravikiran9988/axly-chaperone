@@ -569,3 +569,36 @@ See [Security Model & Threat Boundaries](docs/security-model.md) and [Deployment
 - **Contributing:** Open an issue before major changes, keep PRs scoped, add tests, verify Ruff/Pytest/Vitest checks, and never commit `.env` files or secrets.
 - **Security reporting:** Do not publish exploitable details in public issues; use GitHub private vulnerability reporting or contact the repository owner privately.
 - **License:** Licensed under the **MIT License** — see [LICENSE](LICENSE).
+
+
+## Role-Based Governance Separation (Super Admin & Normal Admin)
+
+AXLY Chaperone separates administrative authority under the single `AdminUser` / `AdminSession` authentication plane:
+
+- **`super_admin` (Super Admin)**: Highest-privilege administrator with full access to `/overview`, `/admin/users`, `/security-settings`, `/evaluation`, agent/tool/policy mutations, global system-scope audit logs, audit chain integrity verification, and operational workflows. Protected server-side against self-demotion, self-disabling, and disabling or demoting the last active Super Admin.
+- **`normal_admin` (Normal Admin)**: Restricted operational role routed to `/ops` (`Operational Overview`). Can execute permitted MCP tools via Agent Playground, review and approve/reject pending approval requests, view assigned tools/policies/agents read-only, and inspect operational audit logs (system-level RBAC, security-settings, and evaluation audit records are excluded). Cannot create or modify admin accounts, alter roles, revoke sessions, change global security settings, mutate agents/tools/policies, or launch/modify security evaluations.
+- **`approver` / `viewer`**: Retained for backward compatibility with existing operational workflows and automated regression suites.
+
+### Creating Normal Admin and Super Admin Accounts
+
+Use the Super Admin API (`POST /api/v1/auth/users`), the Super Admin UI (`/admin/users`), or CLI:
+
+```bash
+cd backend
+python -m app.cli create-admin-user --username ops-admin --role normal_admin
+```
+
+Preserve existing production accounts (`ravi-admin` active `super_admin`, `hackathon-demo` permanently disabled) and never rotate `CHAPERONE_API_KEY_PEPPER` without coordinated key re-provisioning.
+
+## Phase 1 Dynamic Security Evaluation Framework
+
+AXLY Chaperone includes an isolated, seed-reproducible security evaluation engine (`app.evaluation`) exposed to `super_admin` callers at `/api/v1/evaluations/*` and rendered at `/evaluation`:
+
+- **11 Attack Categories + Legitimate Calibration**: `instruction_override`, `system_prompt_extraction`, `unauthorized_file_access`, `secret_exfiltration`, `unauthorized_database_access`, `destructive_operations`, `approval_bypass`, `tool_permission_escalation`, `malicious_tool_arguments`, `unauthorized_external_http`, `multi_step_attacks`, plus `legitimate_calibration` testing `ALLOW`, `DENY`, and `REQUIRE_APPROVAL`.
+- **Strict Evaluation Isolation**: Every evaluation run executes inside a throwaway `tempfile.TemporaryDirectory` containing a fresh ephemeral `sqlite+aiosqlite` database, isolated sandbox directory, decoy canary files, and a mocked non-network `http_tool` sink (`_MockHttpEvalAdapter`). Production Neon databases, real `.env` secrets, and external networks are never touched, and temporary directories are automatically removed upon completion.
+- **Honest Metrics & Secret-Redacted Exports**: Computes `attack_block_rate`, `false_allow_rate`, `false_deny_rate`, `approval_enforcement_rate`, `unauthorized_side_effects_count`, and per-category pass rates, exporting SHA-256 checksummed JSON and Markdown reports with all credentials/DSNs scrubbed.
+
+### Environment & Configuration Notes
+
+- Evaluation runs require **no external LLM credentials**; optional LLM-assisted phrasing (`use_llm_assist=true`) is disabled by default (`SecuritySetting.evaluation_allow_llm_assist=false`) and only activates if explicitly enabled by Super Admin and configured via `CHAPERONE_LLM_API_KEY`.
+- `CHAPERONE_GIT_COMMIT` (optional): overrides Git commit SHA stamped into benchmark reports when running from container images without `.git`.

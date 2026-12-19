@@ -24,6 +24,14 @@ import { loginBootstrapSchema, loginCredentialsSchema } from '../utils/validator
 import { BrandLogo } from '../components/layout/BrandLogo';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
+import { getDefaultRouteForRole, ROLES } from '../utils/rbac';
+
+const SUPER_ADMIN_ONLY_PATHS = new Set([
+  '/overview',
+  '/admin/users',
+  '/security-settings',
+  '/evaluation',
+]);
 
 function formatCountdownClock(totalSeconds) {
   const clamped = Math.max(0, Math.floor(totalSeconds));
@@ -104,8 +112,16 @@ export function Login() {
     clearNotice();
     setSubmitting(true);
     try {
-      await login({ username: values.username, password: values.password });
-      navigate(fromPath, { replace: true });
+      const sessionInfo = await login({ username: values.username, password: values.password });
+      const roleHome = getDefaultRouteForRole(sessionInfo?.role);
+      const blockedForNormalAdmin =
+        sessionInfo?.role === ROLES.NORMAL_ADMIN && SUPER_ADMIN_ONLY_PATHS.has(fromPath);
+      const targetPath = blockedForNormalAdmin
+        ? roleHome
+        : requestedFrom && requestedFrom !== '/'
+          ? requestedFrom
+          : roleHome;
+      navigate(targetPath, { replace: true });
     } catch (err) {
       setAuthError(err.message || 'Authentication failed.');
     } finally {
@@ -124,8 +140,11 @@ export function Login() {
     }
     setSubmitting(true);
     try {
-      await login({ adminKey: values.adminKey });
-      navigate(fromPath, { replace: true });
+      const sessionInfo = await login({ adminKey: values.adminKey });
+      const roleHome = getDefaultRouteForRole(sessionInfo?.role);
+      navigate(requestedFrom && requestedFrom !== '/' ? requestedFrom : roleHome, {
+        replace: true,
+      });
     } catch (err) {
       setAuthError(err.message || 'Authentication failed.');
     } finally {

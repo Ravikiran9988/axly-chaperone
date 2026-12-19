@@ -8,8 +8,10 @@ import {
   ShieldAlert,
   Wrench,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useDashboardMetrics } from '../hooks/useDashboardMetrics';
 import { useHealthQuery, useReadinessQuery } from '../hooks/useHealth';
+import { useSuperAdminDashboardQuery } from '../hooks/useRoleDashboards';
 import {
   formatNumber,
   formatRelativeTime,
@@ -95,9 +97,14 @@ function OverviewSkeleton() {
 }
 
 export function Overview() {
+  const { isSuperAdmin } = useAuth();
   const [autoRefresh, setAutoRefresh] = useState(true);
   const dashboardQuery = useDashboardMetrics({
     refetchInterval: autoRefresh ? 30000 : false,
+  });
+  const superAdminQuery = useSuperAdminDashboardQuery({
+    enabled: isSuperAdmin,
+    retry: false,
   });
   const healthQuery = useHealthQuery();
   const readinessQuery = useReadinessQuery();
@@ -548,6 +555,148 @@ export function Overview() {
               </CardContent>
             </Card>
           </section>
+
+          {isSuperAdmin &&
+            superAdminQuery.isSuccess &&
+            superAdminQuery.data?.admin_summary &&
+            superAdminQuery.data?.security_settings && (
+            <section
+              aria-label="Super Admin Governance Summary"
+              className="grid gap-4 md:grid-cols-2 lg:grid-cols-3"
+            >
+              <Card className="min-w-0">
+                <CardHeader className="py-3">
+                  <div>
+                    <CardTitle>Administrator Governance</CardTitle>
+                    <CardDescription>RBAC accounts &amp; active sessions</CardDescription>
+                  </div>
+                  <Link
+                    to="/admin/users"
+                    className="shrink-0 text-xs font-medium text-accent-text hover:underline"
+                  >
+                    Manage Users
+                  </Link>
+                </CardHeader>
+                <CardContent className="space-y-2 py-3 text-xs tabular-nums">
+                  <div className="flex items-center justify-between">
+                    <span className="text-ink-secondary">Active Super Admins</span>
+                    <span className="font-mono font-medium text-ink">
+                      {superAdminQuery.data.admin_summary.active_super_admins}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-ink-secondary">Active Normal Admins</span>
+                    <span className="font-mono font-medium text-ink">
+                      {superAdminQuery.data.admin_summary.active_normal_admins}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-ink-secondary">Active Sessions / Disabled Users</span>
+                    <span className="font-mono font-medium text-ink">
+                      {superAdminQuery.data.admin_summary.active_sessions} /{' '}
+                      {superAdminQuery.data.admin_summary.disabled_users}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="min-w-0">
+                <CardHeader className="py-3">
+                  <div>
+                    <CardTitle>Global Security Posture</CardTitle>
+                    <CardDescription>Policy TTL, CSRF, and evaluation limits</CardDescription>
+                  </div>
+                  <Link
+                    to="/security-settings"
+                    className="shrink-0 text-xs font-medium text-accent-text hover:underline"
+                  >
+                    Security Settings
+                  </Link>
+                </CardHeader>
+                <CardContent className="space-y-2 py-3 text-xs tabular-nums">
+                  <div className="flex items-center justify-between">
+                    <span className="text-ink-secondary">Approval TTL / Session TTL</span>
+                    <span className="font-mono font-medium text-ink">
+                      {superAdminQuery.data.security_settings.approval_ttl_seconds}s /{' '}
+                      {superAdminQuery.data.security_settings.admin_session_ttl_seconds}s
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-ink-secondary">CSRF &amp; Audit Chain</span>
+                    <span className="font-mono font-medium text-ink">
+                      {superAdminQuery.data.security_settings.csrf_enforced ? 'Enforced' : 'Off'} /{' '}
+                      {superAdminQuery.data.security_settings.audit_append_only
+                        ? 'Append-Only'
+                        : 'Mutable'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-ink-secondary">API Key Pepper</span>
+                    <span className="font-mono font-medium text-ink">
+                      {superAdminQuery.data.security_settings.pepper_configured
+                        ? 'Configured'
+                        : 'Unset'}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="min-w-0 md:col-span-2 lg:col-span-1">
+                <CardHeader className="py-3">
+                  <div>
+                    <CardTitle>Phase 1 Security Evaluation</CardTitle>
+                    <CardDescription>Latest isolated dynamic benchmark run</CardDescription>
+                  </div>
+                  <Link
+                    to="/evaluation"
+                    className="shrink-0 text-xs font-medium text-accent-text hover:underline"
+                  >
+                    Open Evaluation
+                  </Link>
+                </CardHeader>
+                <CardContent className="space-y-2 py-3 text-xs tabular-nums">
+                  {superAdminQuery.data.latest_evaluation ? (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <span className="text-ink-secondary">Attack Block Rate</span>
+                        <span className="font-mono font-semibold text-ink">
+                          {(
+                            superAdminQuery.data.latest_evaluation.attack_block_rate * 100
+                          ).toFixed(1)}
+                          %
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-ink-secondary">Approval Gate / False Deny</span>
+                        <span className="font-mono font-medium text-ink">
+                          {(
+                            superAdminQuery.data.latest_evaluation.approval_enforcement_rate * 100
+                          ).toFixed(1)}
+                          % /{' '}
+                          {(superAdminQuery.data.latest_evaluation.false_deny_rate * 100).toFixed(
+                            1
+                          )}
+                          %
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-ink-secondary">Scenarios / Seed</span>
+                        <span className="font-mono font-medium text-ink">
+                          {superAdminQuery.data.latest_evaluation.total_scenarios} /{' '}
+                          {superAdminQuery.data.latest_evaluation.seed}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-ink-secondary">
+                      No isolated Phase 1 benchmark run completed yet. Launch one from Security
+                      Evaluation.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            </section>
+          )}
         </>
       )}
     </div>

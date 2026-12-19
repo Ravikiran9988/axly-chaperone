@@ -336,10 +336,17 @@ class AuditService:
         verification_status: VerificationStatus | None = None,
         event_type: AuditEventType | None = None,
         approval_id: UUID | None = None,
+        include_system_events: bool = True,
         order: Literal["asc", "desc"] = "desc",
     ) -> tuple[list[AuditEvent], int]:
         """List audit events with pagination, filtering, and chronological ordering."""
         filters = []
+        if not include_system_events:
+            filters.append(
+                AuditEvent.tool_name.notin_(
+                    ("admin_rbac", "security_settings", "security_evaluation")
+                )
+            )
         if agent_id is not None:
             filters.append(AuditEvent.agent_id == agent_id)
         if tool_name is not None:

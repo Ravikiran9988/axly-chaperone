@@ -48,6 +48,12 @@ def test_alembic_upgrade_and_downgrade_on_isolated_db(tmp_path: Path) -> None:
             "demo_invoices",
             "demo_tasks",
             "execution_idempotency",
+            "security_settings",
+            "evaluation_runs",
+            "evaluation_scenarios",
+            "evaluation_results",
+            "evaluation_metrics",
+            "evaluation_reports",
             "alembic_version",
         } <= tables
         inspector = inspect(sync_engine)
@@ -70,6 +76,12 @@ def test_alembic_upgrade_and_downgrade_on_isolated_db(tmp_path: Path) -> None:
         assert "approval_requests" not in tables_after
         assert "verification_records" not in tables_after
         assert "audit_events" not in tables_after
+        assert "security_settings" not in tables_after
+        assert "evaluation_runs" not in tables_after
+        assert "evaluation_scenarios" not in tables_after
+        assert "evaluation_results" not in tables_after
+        assert "evaluation_metrics" not in tables_after
+        assert "evaluation_reports" not in tables_after
     finally:
         sync_engine.dispose()
 

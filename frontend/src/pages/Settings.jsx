@@ -1,4 +1,5 @@
 import { Activity, Database, Info, Moon, RefreshCw, Shield, Sun, Terminal } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useHealthQuery, useReadinessQuery } from '../hooks/useHealth';
@@ -11,7 +12,7 @@ import { ErrorState } from '../components/ui/ErrorState';
 import { Skeleton } from '../components/ui/Skeleton';
 
 export function Settings() {
-  const { user } = useAuth();
+  const { user, isSuperAdmin } = useAuth();
   const { theme, setTheme } = useTheme();
   const healthQuery = useHealthQuery();
   const readinessQuery = useReadinessQuery();
@@ -23,9 +24,27 @@ export function Settings() {
 
   return (
     <div className="space-y-6">
-      <p className="text-sm text-ink-secondary">
-        Operational diagnostics and client console configuration. Environment secrets and credentials are never exposed.
-      </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-ink-secondary">
+          Operational diagnostics and client console configuration. Environment secrets and credentials are never exposed.
+        </p>
+        {isSuperAdmin && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/security-settings"
+              className="inline-flex h-8 items-center rounded-control border border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-hovertint"
+            >
+              Global Security Settings
+            </Link>
+            <Link
+              to="/admin/users"
+              className="inline-flex h-8 items-center rounded-control border border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-hovertint"
+            >
+              Admin &amp; Sessions
+            </Link>
+          </div>
+        )}
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* System Health */}
