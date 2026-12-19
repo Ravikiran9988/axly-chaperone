@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,10 +15,13 @@ from app.api.routes import (
     approvals,
     audit,
     auth,
+    dashboards,
+    evaluations,
     gateway,
     health,
     playground,
     policies,
+    security_settings,
     tools,
 )
 from app.core.config import Settings, get_settings
@@ -54,9 +58,16 @@ def create_app(
         application.state.settings = resolved_settings
         application.state.engine = db_engine
         application.state.session_factory = build_session_factory(db_engine)
+        application.state.evaluation_tasks = set()
         try:
             yield
         finally:
+            eval_tasks = list(getattr(application.state, "evaluation_tasks", ()))
+            for task in eval_tasks:
+                task.cancel()
+            for task in eval_tasks:
+                with suppress(asyncio.CancelledError):
+                    await task
             if owns_engine:
                 await db_engine.dispose()
 
@@ -100,6 +111,9 @@ def create_app(
     application.include_router(audit.router)
     application.include_router(gateway.router)
     application.include_router(playground.router)
+    application.include_router(security_settings.router)
+    application.include_router(dashboards.router)
+    application.include_router(evaluations.router)
 
     return application
 

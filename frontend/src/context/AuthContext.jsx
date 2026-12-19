@@ -11,6 +11,12 @@ import {
   loginAdminSession,
   logoutAdminSession,
 } from '../services/auth';
+import {
+  getDefaultRouteForRole,
+  hasUserPermission,
+  resolvePermissions,
+  ROLES,
+} from '../utils/rbac';
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 
@@ -53,6 +59,9 @@ export function AuthProvider({ children }) {
     setUser({
       reviewerId: sessionInfo.reviewerId,
       role: sessionInfo.role,
+      permissions: sessionInfo.permissions || resolvePermissions(sessionInfo),
+      userId: sessionInfo.userId || null,
+      sessionId: sessionInfo.sessionId || null,
       authScheme: sessionInfo.authScheme,
       expiresAt: sessionInfo.expiresAt,
       authenticatedAt: new Date().toISOString(),
@@ -97,6 +106,9 @@ export function AuthProvider({ children }) {
         setUser({
           reviewerId: sessionInfo.reviewerId,
           role: sessionInfo.role,
+          permissions: sessionInfo.permissions || resolvePermissions(sessionInfo),
+          userId: sessionInfo.userId || null,
+          sessionId: sessionInfo.sessionId || null,
           authScheme: sessionInfo.authScheme,
           expiresAt: sessionInfo.expiresAt,
           authenticatedAt: new Date().toISOString(),
@@ -155,8 +167,16 @@ export function AuthProvider({ children }) {
       isChecking: effectiveStatus === 'checking',
       isAuthenticated: effectiveStatus === 'authenticated',
       user,
-      canApprove: !user?.role || user.role === 'approver' || user.role === 'super_admin',
-      canManageConfig: !user?.role || user.role === 'super_admin',
+      isSuperAdmin: user?.role === ROLES.SUPER_ADMIN,
+      isNormalAdmin: user?.role === ROLES.NORMAL_ADMIN,
+      canApprove:
+        !user?.role ||
+        user.role === ROLES.APPROVER ||
+        user.role === ROLES.NORMAL_ADMIN ||
+        user.role === ROLES.SUPER_ADMIN,
+      canManageConfig: !user?.role || user.role === ROLES.SUPER_ADMIN,
+      hasPermission: (permission) => hasUserPermission(user, permission),
+      defaultHomeRoute: getDefaultRouteForRole(user?.role),
       sessionNotice,
       clearNotice,
       login,

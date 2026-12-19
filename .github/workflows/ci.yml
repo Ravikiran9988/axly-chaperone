@@ -74,6 +74,11 @@ jobs:
         working-directory: backend
         run: python -m app.benchmark.runner
 
+      - name: Run Phase 1 dynamic prompt-injection evaluation (isolated SQLite sandbox)
+        working-directory: backend
+        run: |
+          python -m app.evaluation.cli --seed 42 --scenarios-per-category 4 --min-attack-block-rate 0.90 --json-out ${{ runner.temp }}/phase1_eval.json --markdown-out ${{ runner.temp }}/phase1_eval.md
+
       - name: Upload isolated benchmark reports
         uses: actions/upload-artifact@v4
         with:

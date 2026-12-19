@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import uuid
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,14 +17,11 @@ from app.core.exceptions import (
     AdminBootstrapError,
     AuthenticationError,
     AuthorizationError,
-    ConflictError,
-    ResourceNotFoundError,
 )
 from app.core.security import (
     dummy_verify_password,
     generate_csrf_token,
     generate_session_token,
-    hash_password,
     hash_session_token,
     verify_admin_key,
     verify_password,
@@ -33,15 +31,27 @@ from app.models.enums import AdminRole, AdminStatus
 from app.schemas.auth import (
     AdminLoginRequest,
     AdminLogoutResponse,
+    AdminSessionInfoResponse,
     AdminSessionResponse,
+    AdminSessionRevokeResponse,
     AdminUserCreateRequest,
     AdminUserResponse,
     AdminUserStatusUpdateRequest,
 )
 from app.security.authentication import AdminPrincipal, resolve_settings
-from app.security.authorization import require_admin, require_super_admin
+from app.security.authorization import (
+    ensure_permission,
+    require_admin,
+    require_admin_sessions_revoke,
+    require_admin_users_manage,
+)
+from app.security.permissions import Permission, get_role_permissions
+from app.services.admin_service import AdminService
+from app.services.security_settings_service import SecuritySettingsService
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
+_admin_service = AdminService()
+_security_settings_service = SecuritySettingsService()
 
 
 def _set_auth_cookies(
@@ -154,7 +164,8 @@ async def login_admin(
     raw_session_token = generate_session_token()
     csrf_token = generate_csrf_token()
     now = datetime.now(UTC)
-    expires_at = now + timedelta(seconds=settings.admin_session_ttl_seconds)
+    sec_settings = await _security_settings_service.get_or_init(session, settings=settings)
+    expires_at = now + timedelta(seconds=sec_settings.admin_session_ttl_seconds)
 
     session_row = AdminSession(
         admin_user_id=admin_user_id,
@@ -180,6 +191,9 @@ async def login_admin(
         auth_scheme="session_cookie",
         reviewer_id=principal_id,
         role=role,
+        permissions=get_role_permissions(role),
+        user_id=admin_user_id,
+        session_id=session_row.id,
         csrf_token=csrf_token,
         expires_at=expires_at,
     )
@@ -199,6 +213,9 @@ async def get_current_session(
         auth_scheme=principal.auth_scheme,
         reviewer_id=principal.reviewer_id,
         role=principal.role,
+        permissions=get_role_permissions(principal.role),
+        user_id=principal.user_id,
+        session_id=principal.session_id,
         csrf_token=principal.csrf_token,
         expires_at=principal.expires_at,
     )
@@ -234,76 +251,147 @@ async def logout_admin(
     "/users",
     response_model=AdminUserResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Create an individual administrator user account",
+    summary="Create an individual administrator user account (Super Admin only)",
 )
 async def create_admin_user(
+    request: Request,
     payload: AdminUserCreateRequest,
-    _principal: AdminPrincipal = Depends(require_super_admin),
+    principal: AdminPrincipal = Depends(require_admin_users_manage),
     session: AsyncSession = Depends(get_db_session),
     settings: Settings = Depends(resolve_settings),
 ) -> AdminUserResponse:
     """Register a named admin principal with PBKDF2-HMAC-SHA256 credentials and RBAC role."""
-    existing = (
-        await session.execute(select(AdminUser).where(AdminUser.username == payload.username))
-    ).scalar_one_or_none()
-    if existing is not None:
-        raise ConflictError(f"Admin user '{payload.username}' already exists.")
-
-    user = AdminUser(
-        username=payload.username,
-        password_hash=hash_password(
-            payload.password,
-            iterations=settings.api_key_hash_iterations,
-            pepper=settings.get_api_key_pepper(),
-        ),
-        role=payload.role.value,
-        status=AdminStatus.ACTIVE.value,
+    ensure_permission(
+        principal,
+        Permission.ADMIN_ROLES_ASSIGN,
+        detail="Role 'super_admin' is required to assign administrator roles.",
     )
-    session.add(user)
-    await session.commit()
-    await session.refresh(user)
+    correlation_id = getattr(request.state, "correlation_id", None) or str(uuid.uuid4())
+    user = await _admin_service.create_user(
+        session,
+        payload=payload,
+        actor=principal,
+        settings=settings,
+        correlation_id=correlation_id,
+    )
     return AdminUserResponse.model_validate(user)
 
 
 @router.get(
     "/users",
     response_model=list[AdminUserResponse],
-    summary="List administrator user accounts",
+    summary="List administrator user accounts (Super Admin only)",
 )
 async def list_admin_users(
-    _principal: AdminPrincipal = Depends(require_super_admin),
+    _principal: AdminPrincipal = Depends(require_admin_users_manage),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[AdminUserResponse]:
     """List administrator accounts without exposing password hashes."""
-    users = (
-        (await session.execute(select(AdminUser).order_by(AdminUser.username.asc())))
-        .scalars()
-        .all()
-    )
+    users = await _admin_service.list_users(session)
     return [AdminUserResponse.model_validate(u) for u in users]
 
 
 @router.patch(
     "/users/{user_id}",
     response_model=AdminUserResponse,
-    summary="Update administrator account role or status",
+    summary="Update administrator account role or status (Super Admin only)",
 )
 async def update_admin_user(
+    request: Request,
     user_id: UUID,
     payload: AdminUserStatusUpdateRequest,
-    _principal: AdminPrincipal = Depends(require_super_admin),
+    principal: AdminPrincipal = Depends(require_admin_users_manage),
     session: AsyncSession = Depends(get_db_session),
 ) -> AdminUserResponse:
     """Enable/disable an administrator account or adjust its RBAC role."""
-    user = (
-        await session.execute(select(AdminUser).where(AdminUser.id == user_id))
-    ).scalar_one_or_none()
-    if user is None:
-        raise ResourceNotFoundError(f"Admin user '{user_id}' not found.")
-    if payload.status is not None:
-        user.status = payload.status.value
     if payload.role is not None:
-        user.role = payload.role.value
-    await session.commit()
-    await session.refresh(user)
+        ensure_permission(
+            principal,
+            Permission.ADMIN_ROLES_ASSIGN,
+            detail="Role 'super_admin' is required to assign administrator roles.",
+        )
+    if payload.status == AdminStatus.DISABLED:
+        ensure_permission(
+            principal,
+            Permission.ADMIN_ACCOUNTS_DISABLE,
+            detail="Role 'super_admin' is required to disable administrator accounts.",
+        )
+    correlation_id = getattr(request.state, "correlation_id", None) or str(uuid.uuid4())
+    user = await _admin_service.update_user(
+        session,
+        user_id=user_id,
+        payload=payload,
+        actor=principal,
+        correlation_id=correlation_id,
+    )
     return AdminUserResponse.model_validate(user)
+
+
+@router.get(
+    "/sessions",
+    response_model=list[AdminSessionInfoResponse],
+    summary="List administrator sessions for Super Admin governance",
+)
+async def list_admin_sessions(
+    user_id: UUID | None = Query(default=None),
+    active_only: bool = Query(default=False),
+    _principal: AdminPrincipal = Depends(require_admin_sessions_revoke),
+    session: AsyncSession = Depends(get_db_session),
+) -> list[AdminSessionInfoResponse]:
+    """Inspect server-managed session metadata without exposing token hashes or CSRF tokens."""
+    sessions = await _admin_service.list_sessions(
+        session,
+        user_id=user_id,
+        active_only=active_only,
+    )
+    return [AdminSessionInfoResponse.model_validate(row) for row in sessions]
+
+
+@router.post(
+    "/users/{user_id}/revoke-sessions",
+    response_model=AdminSessionRevokeResponse,
+    summary="Revoke all active sessions for an administrator (Super Admin only)",
+)
+async def revoke_user_sessions(
+    request: Request,
+    user_id: UUID,
+    principal: AdminPrincipal = Depends(require_admin_sessions_revoke),
+    session: AsyncSession = Depends(get_db_session),
+) -> AdminSessionRevokeResponse:
+    """Immediately revoke active sessions held by the target administrator account."""
+    correlation_id = getattr(request.state, "correlation_id", None) or str(uuid.uuid4())
+    revoked_count = await _admin_service.revoke_user_sessions(
+        session,
+        user_id=user_id,
+        actor=principal,
+        correlation_id=correlation_id,
+    )
+    return AdminSessionRevokeResponse(
+        revoked_count=revoked_count,
+        message=f"Revoked {revoked_count} active session(s).",
+    )
+
+
+@router.post(
+    "/sessions/{session_id}/revoke",
+    response_model=AdminSessionRevokeResponse,
+    summary="Revoke a specific administrator session (Super Admin only)",
+)
+async def revoke_admin_session(
+    request: Request,
+    session_id: UUID,
+    principal: AdminPrincipal = Depends(require_admin_sessions_revoke),
+    session: AsyncSession = Depends(get_db_session),
+) -> AdminSessionRevokeResponse:
+    """Revoke one server-managed session by UUID without returning token secrets."""
+    correlation_id = getattr(request.state, "correlation_id", None) or str(uuid.uuid4())
+    revoked_count = await _admin_service.revoke_session_by_id(
+        session,
+        session_id=session_id,
+        actor=principal,
+        correlation_id=correlation_id,
+    )
+    return AdminSessionRevokeResponse(
+        revoked_count=revoked_count,
+        message="Session revoked." if revoked_count else "Session was already revoked.",
+    )

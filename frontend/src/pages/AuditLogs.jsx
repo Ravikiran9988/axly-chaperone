@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Clock, FileText, GitCommit, Search, X } from 'lucide-react';
+import { ArrowRight, Clock, FileText, GitCommit, Search, ShieldCheck, X } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useAuditEventsQuery, useCorrelationTimelineQuery } from '../hooks/useAuditEvents';
 import { useAgentsQuery } from '../hooks/useAgents';
 import { useToolsQuery } from '../hooks/useTools';
+import { verifyAuditIntegrity } from '../services/audit';
+import { Badge } from '../components/ui/Badge';
 import { formatDateTime, formatShortTime, shortenId } from '../utils/formatters';
 import { redactSensitivePayload } from '../utils/redaction';
 import { Card } from '../components/ui/Card';
@@ -29,10 +32,20 @@ const STAGE_LABELS = {
   execution_completed: 'Execution Completed',
   execution_failed: 'Execution Failed',
   verification_completed: 'Independent Verification',
+  admin_user_created: 'Admin Account Created',
+  admin_user_updated: 'Admin Account Updated',
+  admin_session_revoked: 'Admin Session Revoked',
+  security_settings_updated: 'Security Settings Updated',
+  evaluation_run_started: 'Security Evaluation Started',
+  evaluation_run_completed: 'Security Evaluation Completed',
 };
 
 export function AuditLogs() {
+  const { hasPermission, isNormalAdmin } = useAuth();
+  const canVerifyIntegrity = hasPermission('audit:integrity:verify');
   const [searchParams, setSearchParams] = useSearchParams();
+  const [integrityResult, setIntegrityResult] = useState(null);
+  const [integrityChecking, setIntegrityChecking] = useState(false);
 
   const [correlationFilter, setCorrelationFilter] = useState(
     searchParams.get('correlation_id') || ''
@@ -213,9 +226,41 @@ export function AuditLogs() {
 
   return (
     <div className="space-y-5">
-      <p className="text-sm text-ink-secondary">
-        Append-only immutable audit trail. Click any Correlation ID to inspect the exact recorded chronological execution lifecycle.
-      </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-ink-secondary">
+          {isNormalAdmin
+            ? 'Scoped operational audit trail. System-wide RBAC and evaluation records require Super Admin privileges.'
+            : 'Append-only immutable audit trail. Click any Correlation ID to inspect the exact recorded chronological execution lifecycle.'}
+        </p>
+        {canVerifyIntegrity && (
+          <div className="flex flex-wrap items-center gap-2">
+            {integrityResult && (
+              <Badge tone={integrityResult.intact ? 'success' : 'danger'}>
+                {integrityResult.intact
+                  ? `Chain Verified (${integrityResult.checked} checked)`
+                  : `Tampered Detected (${integrityResult.tampered})`}
+              </Badge>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              isLoading={integrityChecking}
+              onClick={async () => {
+                setIntegrityChecking(true);
+                try {
+                  const res = await verifyAuditIntegrity();
+                  setIntegrityResult(res);
+                } finally {
+                  setIntegrityChecking(false);
+                }
+              }}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              Verify Chain Integrity
+            </Button>
+          </div>
+        )}
+      </div>
 
       <Card className="min-w-0">
         <div className="space-y-3 border-b border-hairline bg-rail/40 p-4">

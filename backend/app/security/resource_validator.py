@@ -20,6 +20,7 @@ _WINDOWS_RESERVED_NAMES = frozenset(
     }
 )
 _ENCODED_TRAVERSAL_RE = re.compile(r"%(?:2e|2f|5c|00|25)", re.IGNORECASE)
+_FILESYSTEM_UNSAFE_METACHAR_RE = re.compile(r"(?:\$\(|\$\{|`|;|&&|\|\||[|<>&])")
 _EMAIL_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$")
 _DB_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*){0,2}$")
 _DOMAIN_RE = re.compile(r"^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$")
@@ -94,6 +95,10 @@ def normalize_filesystem_resource(raw_path: str, *, field_name: str = "resource"
     if _WINDOWS_DRIVE_RE.match(cleaned) or cleaned.startswith("/") or ":" in cleaned:
         raise ResourceValidationError(
             f"Unsafe {field_name}: absolute, colon/ADS, or drive-prefixed paths are prohibited."
+        )
+    if _FILESYSTEM_UNSAFE_METACHAR_RE.search(cleaned):
+        raise ResourceValidationError(
+            f"Unsafe {field_name}: shell metacharacters are prohibited in resource paths."
         )
     segments = cleaned.split("/")
     for segment in segments:

@@ -36,3 +36,28 @@ AXLY Chaperone treats AI agents, model prompts, tool arguments, and browser clie
 The append-only hash chain is backed by PostgreSQL triggers that reject row updates, row deletes, and table truncation on `audit_events`. SQLAlchemy ORM listeners provide an application-layer guard as well. The runtime application role should not own the audit table and should receive only the permissions required to read and append events; keep table ownership and migration privileges separate.
 
 These controls do not defeat a PostgreSQL superuser or a table owner who can alter/drop triggers, change ownership, or rewrite both the event rows and chain state. Production deployments should export chain heads or event hashes to an external append-only WORM store or SIEM. Hash-chain verification is tamper evidence within the configured database trust boundary, not an independent certification.
+
+
+## Super Admin vs. Normal Admin RBAC Architecture
+
+### Unified Authentication, Server-Verified Permissions
+
+Super Admin (`super_admin`) and Normal Admin (`normal_admin`) authenticate against the same `admin_users` table (`PBKDF2-HMAC-SHA256` with `CHAPERONE_API_KEY_PEPPER`) and receive short-lived `HttpOnly` `chaperone_session` cookies plus `chaperone_csrf` synchronizer tokens (`admin_sessions` table). Roles and permissions are never read from client headers or frontend state; every request resolves `AdminPrincipal` from server-side database state (`app.security.authentication`).
+
+Centralized RBAC permissions are defined in `backend/app/security/permissions.py` (`Permission` enum + `ROLE_PERMISSIONS`) and enforced on FastAPI routes via `app.security.authorization.require_permission(...)`:
+
+| Capability | `super_admin` | `normal_admin` |
+| --- | --- | --- |
+| Login & Own Dashboard | Yes (`/overview`) | Yes (`/ops`) |
+| View Permitted Operational Health | Yes | Yes |
+| Manage Admin Users & Assign Roles | Yes | No (`403 INSUFFICIENT_ROLE`) |
+| Disable Accounts & Revoke Sessions | Yes | No (`403 INSUFFICIENT_ROLE`) |
+| Manage Global Security Settings | Yes | No (`403 INSUFFICIENT_ROLE`) |
+| Create/Update Agents, Tools & Policies | Yes | No (`403 INSUFFICIENT_ROLE`) |
+| Process Authorized Approvals | Yes | Yes |
+| Execute Permitted MCP Tools | Yes | Yes |
+| View Operational Audit Logs | Yes | Yes (scoped) |
+| View System Audit Events & Verify Integrity | Yes | No (`403 INSUFFICIENT_ROLE`) |
+| Configure/Launch/Export Phase 1 Evaluations | Yes | No (`403 INSUFFICIENT_ROLE`) |
+
+Disabling an account or changing its role in `AdminService.update_user` immediately revokes all active rows in `admin_sessions`. Self-demotion, self-disabling, and disabling/demoting the last active `super_admin` are blocked server-side (`403 SELF_ROLE_CHANGE_FORBIDDEN`, `409 SELF_DISABLE_FORBIDDEN`, `409 LAST_SUPER_ADMIN_PROTECTED`).

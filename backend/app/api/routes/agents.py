@@ -18,7 +18,7 @@ from app.schemas.agent import (
 )
 from app.schemas.common import PaginatedResponse
 from app.security.authentication import AdminPrincipal, resolve_settings
-from app.security.authorization import require_admin, require_super_admin
+from app.security.authorization import require_admin, require_agents_manage
 from app.services.agent_service import AgentService
 
 router = APIRouter(
@@ -37,7 +37,7 @@ _agent_service = AgentService()
 )
 async def register_agent(
     payload: AgentCreateRequest,
-    _principal: AdminPrincipal = Depends(require_super_admin),
+    _principal: AdminPrincipal = Depends(require_agents_manage),
     session: AsyncSession = Depends(get_db_session),
     settings: Settings = Depends(resolve_settings),
 ) -> AgentCreateResponse:
@@ -108,7 +108,7 @@ async def get_agent(
 async def update_agent_status(
     agent_id: UUID,
     payload: AgentStatusUpdateRequest,
-    _principal: AdminPrincipal = Depends(require_super_admin),
+    _principal: AdminPrincipal = Depends(require_agents_manage),
     session: AsyncSession = Depends(get_db_session),
 ) -> AgentResponse:
     """Activate or disable an agent immediately."""
@@ -123,7 +123,7 @@ async def update_agent_status(
 )
 async def archive_agent(
     agent_id: UUID,
-    _principal: AdminPrincipal = Depends(require_super_admin),
+    _principal: AdminPrincipal = Depends(require_agents_manage),
     session: AsyncSession = Depends(get_db_session),
 ) -> AgentResponse:
     """Archive an agent, immediately disabling it while preserving all audit history."""
@@ -138,7 +138,7 @@ async def archive_agent(
 )
 async def unarchive_agent(
     agent_id: UUID,
-    _principal: AdminPrincipal = Depends(require_super_admin),
+    _principal: AdminPrincipal = Depends(require_agents_manage),
     session: AsyncSession = Depends(get_db_session),
 ) -> AgentResponse:
     """Unarchive an agent back to disabled status (must be explicitly re-enabled)."""

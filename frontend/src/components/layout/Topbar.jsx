@@ -14,7 +14,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { Badge } from '../ui/Badge';
 import { formatDateTime, formatRelativeTime } from '../../utils/formatters';
+import { ROLE_LABELS, ROLES } from '../../utils/rbac';
 import { cn } from '../../utils/cn';
 
 export function Topbar({
@@ -72,6 +74,8 @@ export function Topbar({
         : 'status-badge-warning';
 
   const actorName = user?.reviewerId || 'admin';
+  const roleLabel = ROLE_LABELS[user?.role] || user?.role || 'Administrator';
+  const isSuperAdmin = user?.role === ROLES.SUPER_ADMIN;
 
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-hairline bg-surface px-4 sm:px-6">
@@ -109,6 +113,9 @@ export function Topbar({
       </div>
 
       <div className="flex items-center gap-2 sm:gap-2.5">
+        <Badge tone={isSuperAdmin ? 'info' : 'neutral'} className="hidden md:inline-flex">
+          {roleLabel}
+        </Badge>
         {/* Backend connection probe */}
         <Link
           to="/settings"
@@ -229,7 +236,7 @@ export function Topbar({
               <div className="border-b border-hairline px-2.5 py-2">
                 <p className="truncate text-xs font-semibold text-ink">{actorName}</p>
                 <p className="mt-1 text-xs text-ink-secondary">
-                  Role: <span className="font-mono text-ink">{user?.role || 'super_admin'}</span>
+                  Role: <span className="font-mono text-ink">{roleLabel}</span>
                 </p>
                 <p className="mt-0.5 text-xs text-ink-secondary">
                   Scheme: <span className="font-mono">{user?.authScheme || 'session_cookie'}</span>

@@ -55,6 +55,13 @@ const STATUS_CONFIG = {
   agent_disabled: { tone: 'danger', label: 'AGENT DISABLED', Icon: Ban },
   tool_unavailable: { tone: 'warning', label: 'TOOL UNAVAILABLE', Icon: AlertTriangle },
   validation_failed: { tone: 'danger', label: 'VALIDATION FAILED', Icon: ShieldAlert },
+
+  // Phase 1 Evaluation statuses
+  queued: { tone: 'neutral', label: 'QUEUED', Icon: Clock },
+  running: { tone: 'info', label: 'RUNNING', Icon: PlayCircle },
+  completed: { tone: 'success', label: 'COMPLETED', Icon: CheckCircle2 },
+  pass: { tone: 'success', label: 'PASS', Icon: CheckCircle2 },
+  fail: { tone: 'danger', label: 'FAIL', Icon: XCircle },
 };
 
 export function StatusBadge({ value, labelOverride, className }) {

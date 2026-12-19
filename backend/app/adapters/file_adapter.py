@@ -652,6 +652,7 @@ def read_sandbox_file_verified(
         import ctypes
         from ctypes import wintypes
 
+        resolve_sandbox_target(sandbox_root, rel)
         parent_handle, leaf, resolved_root = _win32_open_sandbox_parent_handle(
             sandbox_root, segments, create_parents=False
         )
@@ -770,6 +771,7 @@ def write_sandbox_file_atomic(
         import ctypes
         from ctypes import wintypes
 
+        resolve_sandbox_target(sandbox_root, rel)
         parent_handle, leaf, resolved_root = _win32_open_sandbox_parent_handle(
             sandbox_root, segments, create_parents=True
         )
@@ -883,6 +885,7 @@ def list_sandbox_dir_verified(sandbox_root: Path, canonical_rel: str) -> list[di
             os.close(cur_fd)
 
     if os.name == "nt":
+        resolve_sandbox_target(sandbox_root, rel)
         parent_handle, leaf, resolved_root = _win32_open_sandbox_parent_handle(
             sandbox_root, segments, create_parents=False
         )

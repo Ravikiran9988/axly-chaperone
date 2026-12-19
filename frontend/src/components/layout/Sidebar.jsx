@@ -5,31 +5,102 @@ import {
   Bot,
   CheckSquare,
   FileText,
+  FlaskConical,
   LayoutDashboard,
   Settings,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Terminal,
+  Users,
   Wrench,
   X,
 } from 'lucide-react';
-import { BrandLogo } from './BrandLogo';
+import { useAuth } from '../../context/AuthContext';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { cn } from '../../utils/cn';
+import { ROLES } from '../../utils/rbac';
+import { BrandLogo } from './BrandLogo';
 
-const NAV_ITEMS = [
-  { to: '/overview', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/agents', label: 'Agents', icon: Bot },
-  { to: '/playground', label: 'Agent Playground', icon: Terminal },
-  { to: '/tools', label: 'Tools', icon: Wrench },
-  { to: '/policies', label: 'Policies', icon: ShieldCheck },
-  { to: '/approvals', label: 'Approvals', icon: CheckSquare, showBadge: true },
-  { to: '/security-events', label: 'Security Events', icon: ShieldAlert },
-  { to: '/audit-logs', label: 'Audit Logs', icon: FileText },
-  { to: '/settings', label: 'Settings', icon: Settings },
+const SUPER_ADMIN_GROUPS = [
+  {
+    title: 'Governance & Evaluation',
+    items: [
+      { to: '/overview', label: 'Overview', icon: LayoutDashboard, end: true },
+      { to: '/evaluation', label: 'Security Evaluation', icon: FlaskConical },
+      { to: '/admin/users', label: 'Admin & Sessions', icon: Users },
+      { to: '/security-settings', label: 'Security Settings', icon: SlidersHorizontal },
+    ],
+  },
+  {
+    title: 'Gateway Operations',
+    items: [
+      { to: '/agents', label: 'Agents', icon: Bot },
+      { to: '/playground', label: 'Agent Playground', icon: Terminal },
+      { to: '/tools', label: 'Tools', icon: Wrench },
+      { to: '/policies', label: 'Policies', icon: ShieldCheck },
+      { to: '/approvals', label: 'Approvals', icon: CheckSquare, showBadge: true },
+    ],
+  },
+  {
+    title: 'Audit & Runtime',
+    items: [
+      { to: '/security-events', label: 'Security Events', icon: ShieldAlert },
+      { to: '/audit-logs', label: 'Audit Logs', icon: FileText },
+      { to: '/settings', label: 'Settings', icon: Settings },
+    ],
+  },
 ];
 
+const NORMAL_ADMIN_GROUPS = [
+  {
+    title: 'Operational Workspace',
+    items: [
+      { to: '/ops', label: 'Operational Overview', icon: LayoutDashboard, end: true },
+      { to: '/tools', label: 'MCP Tools', icon: Wrench },
+      { to: '/approvals', label: 'Approvals', icon: CheckSquare, showBadge: true },
+      { to: '/playground', label: 'Agent Playground', icon: Terminal },
+    ],
+  },
+  {
+    title: 'Authorized Scope',
+    items: [
+      { to: '/audit-logs', label: 'Audit Logs', icon: FileText },
+      { to: '/security-events', label: 'Security Events', icon: ShieldAlert },
+      { to: '/agents', label: 'Agents (Read-Only)', icon: Bot },
+      { to: '/policies', label: 'Policies (Read-Only)', icon: ShieldCheck },
+      { to: '/settings', label: 'Operational Settings', icon: Settings },
+    ],
+  },
+];
+
+const STANDARD_LEGACY_GROUPS = [
+  {
+    title: 'Workspace',
+    items: [
+      { to: '/overview', label: 'Overview', icon: LayoutDashboard, end: true },
+      { to: '/agents', label: 'Agents', icon: Bot },
+      { to: '/playground', label: 'Agent Playground', icon: Terminal },
+      { to: '/tools', label: 'Tools', icon: Wrench },
+      { to: '/policies', label: 'Policies', icon: ShieldCheck },
+      { to: '/approvals', label: 'Approvals', icon: CheckSquare, showBadge: true },
+      { to: '/security-events', label: 'Security Events', icon: ShieldAlert },
+      { to: '/audit-logs', label: 'Audit Logs', icon: FileText },
+      { to: '/settings', label: 'Settings', icon: Settings },
+    ],
+  },
+];
+
+function getGroupsForRole(role) {
+  if (role === ROLES.SUPER_ADMIN) return SUPER_ADMIN_GROUPS;
+  if (role === ROLES.NORMAL_ADMIN) return NORMAL_ADMIN_GROUPS;
+  return STANDARD_LEGACY_GROUPS;
+}
+
 function SidebarContent({ pendingCount, onNavigate, healthState }) {
+  const { user } = useAuth();
+  const navGroups = getGroupsForRole(user?.role);
+
   const statusIconColor =
     healthState === 'healthy'
       ? '[color:var(--status-allow-fg)]'
@@ -65,36 +136,43 @@ function SidebarContent({ pendingCount, onNavigate, healthState }) {
           )}
         </div>
 
-        <nav className="space-y-1 px-3 py-4" aria-label="Main navigation">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                onClick={onNavigate}
-                className={({ isActive }) =>
-                  cn(
-                    'group flex items-center justify-between rounded-control px-3 py-2 text-[13px] font-medium transition-colors duration-150 ease-ledger',
-                    isActive
-                      ? '[background-color:var(--accent-tint)] text-accent-text font-semibold'
-                      : 'text-ink-secondary hover:bg-hovertint hover:text-ink'
-                  )
-                }
-              >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{item.label}</span>
-                </span>
-                {item.showBadge && pendingCount > 0 && (
-                  <span className="inline-flex min-w-[1.375rem] items-center justify-center rounded-control border status-badge-warning px-1.5 py-0.5 text-xs font-semibold tabular-nums leading-none">
-                    {pendingCount}
-                  </span>
-                )}
-              </NavLink>
-            );
-          })}
+        <nav className="space-y-4 px-3 py-4" aria-label="Main navigation">
+          {navGroups.map((group) => (
+            <div key={group.title} className="space-y-1">
+              <p className="px-3 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                {group.title}
+              </p>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    onClick={onNavigate}
+                    className={({ isActive }) =>
+                      cn(
+                        'group flex items-center justify-between rounded-control px-3 py-2 text-[13px] font-medium transition-colors duration-150 ease-ledger',
+                        isActive
+                          ? '[background-color:var(--accent-tint)] text-accent-text font-semibold'
+                          : 'text-ink-secondary hover:bg-hovertint hover:text-ink'
+                      )
+                    }
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </span>
+                    {item.showBadge && pendingCount > 0 && (
+                      <span className="inline-flex min-w-[1.375rem] items-center justify-center rounded-control border status-badge-warning px-1.5 py-0.5 text-xs font-semibold tabular-nums leading-none">
+                        {pendingCount}
+                      </span>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </div>
 
@@ -122,12 +200,10 @@ export function Sidebar({ mobileOpen, onCloseMobile, pendingCount = 0, healthSta
 
   return (
     <>
-      {/* Desktop persistent ledger rail */}
       <aside className="hidden w-[248px] shrink-0 border-r border-hairline bg-rail lg:block">
         <SidebarContent pendingCount={pendingCount} healthState={healthState} />
       </aside>
 
-      {/* Mobile accessible slide-over navigation */}
       {mobileOpen && (
         <div
           className="fixed inset-0 z-50 flex lg:hidden"

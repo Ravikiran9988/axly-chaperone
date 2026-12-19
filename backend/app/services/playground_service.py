@@ -27,7 +27,6 @@ from app.demo.llm_agent import LlmEnvConfig, resolve_llm_env_config, run_llm_mcp
 from app.models.agent import Agent
 from app.models.audit import AuditEvent
 from app.models.enums import (
-    AdminRole,
     AgentStatus,
     AuditEventType,
     ExecutionStatus,
@@ -47,6 +46,7 @@ from app.schemas.playground import (
     PlaygroundVerificationDetail,
 )
 from app.security.authentication import AdminPrincipal, AgentAuthResult
+from app.security.permissions import Permission, has_permission
 from app.services.gateway_service import GatewayService
 from app.verification.models import VerificationRecord
 
@@ -75,6 +75,12 @@ _AUDIT_STAGE_LABELS: dict[str, str] = {
     AuditEventType.EXECUTION_COMPLETED.value: "Tool Execution Completed",
     AuditEventType.EXECUTION_FAILED.value: "Tool Execution Failed",
     AuditEventType.VERIFICATION_COMPLETED.value: "Independent Verification",
+    AuditEventType.ADMIN_USER_CREATED.value: "Admin Account Created",
+    AuditEventType.ADMIN_USER_UPDATED.value: "Admin Account Updated",
+    AuditEventType.ADMIN_SESSION_REVOKED.value: "Admin Session Revoked",
+    AuditEventType.SECURITY_SETTINGS_UPDATED.value: "Security Settings Updated",
+    AuditEventType.EVALUATION_RUN_STARTED.value: "Security Evaluation Started",
+    AuditEventType.EVALUATION_RUN_COMPLETED.value: "Security Evaluation Completed",
 }
 
 
@@ -172,7 +178,7 @@ class PlaygroundService:
     def get_status(self, *, principal: AdminPrincipal) -> PlaygroundStatusResponse:
         """Report safe non-secret LLM readiness and caller execution capability."""
         llm_config = resolve_llm_env_config()
-        can_execute = principal.role in {AdminRole.APPROVER, AdminRole.SUPER_ADMIN}
+        can_execute = has_permission(principal.role, Permission.MCP_TOOLS_EXECUTE)
         return PlaygroundStatusResponse(
             llm_configured=llm_config is not None,
             provider=_derive_safe_provider_label(llm_config.base_url) if llm_config else None,

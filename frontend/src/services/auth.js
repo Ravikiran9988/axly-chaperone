@@ -3,8 +3,6 @@ import { apiClient, clearAuthSessionState, setAuthSessionState } from './api';
 /**
  * Exchange username/password (or explicit bootstrap demo key) for a short-lived
  * HttpOnly server-managed cookie session + CSRF synchronizer token.
- * Client-supplied X-Admin-Actor headers are never sent; reviewer identity is
- * derived exclusively server-side.
  */
 export async function loginAdminSession({ username, password, adminKey } = {}) {
   const payload =
@@ -25,6 +23,9 @@ export async function loginAdminSession({ username, password, adminKey } = {}) {
     authScheme: data.auth_scheme || 'session_cookie',
     reviewerId: data.reviewer_id || 'admin',
     role: data.role || 'super_admin',
+    permissions: Array.isArray(data.permissions) ? data.permissions : null,
+    userId: data.user_id || null,
+    sessionId: data.session_id || null,
     expiresAt: data.expires_at || null,
   };
 }
@@ -41,6 +42,9 @@ export async function fetchCurrentAdminSession() {
     authScheme: data.auth_scheme || 'session_cookie',
     reviewerId: data.reviewer_id || 'admin',
     role: data.role || 'super_admin',
+    permissions: Array.isArray(data.permissions) ? data.permissions : null,
+    userId: data.user_id || null,
+    sessionId: data.session_id || null,
     expiresAt: data.expires_at || null,
   };
 }

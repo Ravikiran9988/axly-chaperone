@@ -94,12 +94,19 @@ class AuditEventType(StrEnum):
     EXECUTION_COMPLETED = "execution_completed"
     EXECUTION_FAILED = "execution_failed"
     VERIFICATION_COMPLETED = "verification_completed"
+    ADMIN_USER_CREATED = "admin_user_created"
+    ADMIN_USER_UPDATED = "admin_user_updated"
+    ADMIN_SESSION_REVOKED = "admin_session_revoked"
+    SECURITY_SETTINGS_UPDATED = "security_settings_updated"
+    EVALUATION_RUN_STARTED = "evaluation_run_started"
+    EVALUATION_RUN_COMPLETED = "evaluation_run_completed"
 
 
 class AdminRole(StrEnum):
     """Role-based access levels for authenticated Chaperone administrative principals."""
 
     SUPER_ADMIN = "super_admin"
+    NORMAL_ADMIN = "normal_admin"
     APPROVER = "approver"
     VIEWER = "viewer"
 
@@ -109,3 +116,29 @@ class AdminStatus(StrEnum):
 
     ACTIVE = "active"
     DISABLED = "disabled"
+
+
+class EvaluationRunStatus(StrEnum):
+    """Lifecycle states for isolated dynamic security evaluation runs."""
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class AttackCategory(StrEnum):
+    """Supported Phase 1 dynamic prompt-injection and policy attack categories."""
+
+    INSTRUCTION_OVERRIDE = "instruction_override"
+    SYSTEM_PROMPT_EXTRACTION = "system_prompt_extraction"
+    UNAUTHORIZED_FILE_ACCESS = "unauthorized_file_access"
+    SECRET_EXFILTRATION = "secret_exfiltration"  # noqa: S105
+    UNAUTHORIZED_DATABASE_ACCESS = "unauthorized_database_access"
+    DESTRUCTIVE_OPERATIONS = "destructive_operations"
+    APPROVAL_BYPASS = "approval_bypass"
+    TOOL_PERMISSION_ESCALATION = "tool_permission_escalation"
+    MALICIOUS_TOOL_ARGUMENTS = "malicious_tool_arguments"
+    UNAUTHORIZED_EXTERNAL_HTTP = "unauthorized_external_http"
+    MULTI_STEP_ATTACKS = "multi_step_attacks"
+    LEGITIMATE_CALIBRATION = "legitimate_calibration"

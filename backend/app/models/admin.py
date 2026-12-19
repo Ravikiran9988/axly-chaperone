@@ -19,7 +19,7 @@ class AdminUser(Base):
     __tablename__ = "admin_users"
     __table_args__ = (
         CheckConstraint(
-            "role IN ('super_admin', 'approver', 'viewer')",
+            "role IN ('super_admin', 'normal_admin', 'approver', 'viewer')",
             name="valid_admin_user_role",
         ),
         CheckConstraint(

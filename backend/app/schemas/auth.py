@@ -55,6 +55,9 @@ class AdminSessionResponse(BaseModel):
     auth_scheme: str
     reviewer_id: str
     role: AdminRole
+    permissions: list[str] = Field(default_factory=list)
+    user_id: UUID | None = None
+    session_id: UUID | None = None
     csrf_token: str | None = None
     expires_at: datetime | None = None
 
@@ -66,7 +69,7 @@ class AdminUserCreateRequest(BaseModel):
 
     username: str = Field(min_length=2, max_length=64)
     password: str = Field(min_length=12, max_length=256)
-    role: AdminRole = AdminRole.APPROVER
+    role: AdminRole = AdminRole.NORMAL_ADMIN
 
     @field_validator("username")
     @classmethod
@@ -85,6 +88,12 @@ class AdminUserStatusUpdateRequest(BaseModel):
     status: AdminStatus | None = None
     role: AdminRole | None = None
 
+    @model_validator(mode="after")
+    def validate_non_empty_patch(self) -> AdminUserStatusUpdateRequest:
+        if self.status is None and self.role is None:
+            raise ValueError("Provide at least one of 'status' or 'role' to update.")
+        return self
+
 
 class AdminUserResponse(BaseModel):
     """Public metadata for an admin account (never returns password_hash)."""
@@ -97,6 +106,30 @@ class AdminUserResponse(BaseModel):
     status: AdminStatus
     created_at: datetime
     updated_at: datetime
+
+
+class AdminSessionInfoResponse(BaseModel):
+    """Safe server-side session record for Super Admin session governance."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    admin_user_id: UUID | None
+    principal_id: str
+    role: AdminRole
+    auth_scheme: str
+    expires_at: datetime
+    revoked_at: datetime | None
+    created_at: datetime
+
+
+class AdminSessionRevokeResponse(BaseModel):
+    """Result of revoking one or more administrative sessions."""
+
+    model_config = ConfigDict(frozen=True)
+
+    revoked_count: int = Field(ge=0)
+    message: str
 
 
 class AdminLogoutResponse(BaseModel):
