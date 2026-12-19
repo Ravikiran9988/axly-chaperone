@@ -269,6 +269,7 @@ All state-changing endpoints require an active `HttpOnly` `chaperone_session` co
 - `GET /api/v1/auth/users`: List administrator accounts (never exposes `password_hash`).
 - `POST /api/v1/auth/users`: Create a `normal_admin` (default) or authorized `super_admin` account.
 - `PATCH /api/v1/auth/users/{user_id}`: Enable/disable accounts or update roles (revokes active sessions; blocks self-demotion and last active Super Admin removal).
+- `DELETE /api/v1/auth/users/{user_id}`: Permanently delete a Normal Admin or non-sole Super Admin account and delete its sessions (blocks self-deletion `SELF_DELETE_FORBIDDEN` and last active Super Admin deletion `LAST_SUPER_ADMIN_PROTECTED`).
 - `GET /api/v1/auth/sessions`: Inspect active and revoked administrator sessions (excludes `token_hash` and `csrf_token`).
 - `POST /api/v1/auth/users/{user_id}/revoke-sessions`: Revoke all sessions held by a user.
 - `POST /api/v1/auth/sessions/{session_id}/revoke`: Revoke a specific session by UUID.

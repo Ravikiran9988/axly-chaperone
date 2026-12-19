@@ -41,7 +41,9 @@ class Settings(BaseSettings):
 
     # Restrictive CORS defaults
     cors_origins: list[str] = Field(default_factory=list)
-    cors_allow_methods: list[str] = Field(default_factory=lambda: ["GET", "POST", "PATCH"])
+    cors_allow_methods: list[str] = Field(
+        default_factory=lambda: ["GET", "POST", "PATCH", "DELETE"]
+    )
     cors_allow_headers: list[str] = Field(
         default_factory=lambda: [
             "Content-Type",

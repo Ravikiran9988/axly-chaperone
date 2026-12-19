@@ -133,6 +133,21 @@ describe('Super Admin and Normal Admin separation & Phase 1 Security Evaluation 
         );
         return { data: target };
       }
+      if (url.startsWith('/api/v1/auth/users/') && method === 'DELETE') {
+        const targetId = url.split('/')[5];
+        const idx = users.findIndex((u) => u.id === targetId);
+        const removed = idx >= 0 ? users.splice(idx, 1)[0] : null;
+        sessions = sessions.filter((s) => s.admin_user_id !== targetId);
+        return {
+          data: {
+            deleted: true,
+            user_id: targetId,
+            username: removed?.username || 'deleted',
+            revoked_sessions: 1,
+            message: `Deleted administrator '${removed?.username || targetId}' and ended 1 active session(s).`,
+          },
+        };
+      }
       if (url === '/api/v1/auth/sessions') return { data: sessions };
       if (url === '/api/v1/security-settings' && method === 'GET') return { data: secSettings };
       if (url === '/api/v1/security-settings' && method === 'PATCH') {
@@ -295,6 +310,16 @@ describe('Super Admin and Normal Admin separation & Phase 1 Security Evaluation 
 
     await waitFor(() => {
       expect(screen.getByText('REVOKED')).toBeInTheDocument();
+    });
+
+    // Self Delete button is disabled while newly created user Delete button removes account
+    const deleteButtons = screen.getAllByRole('button', { name: /^Delete$/i });
+    expect(deleteButtons[0]).toBeDisabled();
+    await user.click(deleteButtons[deleteButtons.length - 1]);
+    await user.click(await screen.findByRole('button', { name: /Delete Account/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('ops-normal-ui')).not.toBeInTheDocument();
     });
 
     // Navigate to Security Settings

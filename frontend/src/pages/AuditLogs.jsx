@@ -34,6 +34,7 @@ const STAGE_LABELS = {
   verification_completed: 'Independent Verification',
   admin_user_created: 'Admin Account Created',
   admin_user_updated: 'Admin Account Updated',
+  admin_user_deleted: 'Admin Account Deleted',
   admin_session_revoked: 'Admin Session Revoked',
   security_settings_updated: 'Security Settings Updated',
   evaluation_run_started: 'Security Evaluation Started',

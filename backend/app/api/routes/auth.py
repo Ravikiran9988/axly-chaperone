@@ -35,6 +35,7 @@ from app.schemas.auth import (
     AdminSessionResponse,
     AdminSessionRevokeResponse,
     AdminUserCreateRequest,
+    AdminUserDeleteResponse,
     AdminUserResponse,
     AdminUserStatusUpdateRequest,
 )
@@ -325,6 +326,41 @@ async def update_admin_user(
         correlation_id=correlation_id,
     )
     return AdminUserResponse.model_validate(user)
+
+
+@router.delete(
+    "/users/{user_id}",
+    response_model=AdminUserDeleteResponse,
+    summary="Delete an administrator user account (Super Admin only)",
+)
+async def delete_admin_user(
+    request: Request,
+    user_id: UUID,
+    principal: AdminPrincipal = Depends(require_admin_users_manage),
+    session: AsyncSession = Depends(get_db_session),
+) -> AdminUserDeleteResponse:
+    """Permanently remove an administrator account and revoke all of its active sessions."""
+    ensure_permission(
+        principal,
+        Permission.ADMIN_ACCOUNTS_DISABLE,
+        detail="Role 'super_admin' is required to delete administrator accounts.",
+    )
+    correlation_id = getattr(request.state, "correlation_id", None) or str(uuid.uuid4())
+    username, revoked_sessions = await _admin_service.delete_user(
+        session,
+        user_id=user_id,
+        actor=principal,
+        correlation_id=correlation_id,
+    )
+    return AdminUserDeleteResponse(
+        deleted=True,
+        user_id=user_id,
+        username=username,
+        revoked_sessions=revoked_sessions,
+        message=(
+            f"Deleted administrator '{username}' and ended {revoked_sessions} active session(s)."
+        ),
+    )
 
 
 @router.get(

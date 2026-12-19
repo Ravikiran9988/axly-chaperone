@@ -60,4 +60,4 @@ Centralized RBAC permissions are defined in `backend/app/security/permissions.py
 | View System Audit Events & Verify Integrity | Yes | No (`403 INSUFFICIENT_ROLE`) |
 | Configure/Launch/Export Phase 1 Evaluations | Yes | No (`403 INSUFFICIENT_ROLE`) |
 
-Disabling an account or changing its role in `AdminService.update_user` immediately revokes all active rows in `admin_sessions`. Self-demotion, self-disabling, and disabling/demoting the last active `super_admin` are blocked server-side (`403 SELF_ROLE_CHANGE_FORBIDDEN`, `409 SELF_DISABLE_FORBIDDEN`, `409 LAST_SUPER_ADMIN_PROTECTED`).
+Disabling an account, deleting an account, or changing its role in `AdminService` immediately revokes all active rows in `admin_sessions`. Self-demotion, self-disabling, self-deletion, and removing/disabling/demoting the last active `super_admin` are blocked server-side (`403 SELF_ROLE_CHANGE_FORBIDDEN`, `409 SELF_DISABLE_FORBIDDEN`, `409 SELF_DELETE_FORBIDDEN`, `409 LAST_SUPER_ADMIN_PROTECTED`).
