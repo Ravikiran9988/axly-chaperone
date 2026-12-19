@@ -1,6 +1,6 @@
 """Add normal_admin RBAC role, global security_settings, and Phase 1 evaluation tables.
 
-Revision ID: 0007_rbac_and_security_evaluation
+Revision ID: 0007_rbac_and_evaluation
 Revises: 0006_agent_archive
 Create Date: 2026-12-18
 
@@ -21,7 +21,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = "0007_rbac_and_security_evaluation"
+revision: str = "0007_rbac_and_evaluation"
 down_revision: str | Sequence[str] | None = "0006_agent_archive"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

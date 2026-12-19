@@ -8,7 +8,7 @@ Chaperone targets stateless FastAPI backend containers + PostgreSQL 16 + Nginx-s
    - Set strong `CHAPERONE_DATABASE_URL` (PostgreSQL with TLS in production) and `CHAPERONE_API_KEY_PEPPER` **before** issuing agent keys or creating administrator accounts (`create-admin-user`); keep `CHAPERONE_API_KEY_HASH_ITERATIONS=200000` and keep the pepper stable once accounts exist.
    - If using a Neon PostgreSQL connection string (`postgresql://...?sslmode=require&channel_binding=require`), convert the driver prefix and TLS query parameter to `postgresql+asyncpg://USER:PASSWORD@HOST/DB?ssl=require` for SQLAlchemy `asyncpg`.
    - For a deployed HTTPS public demo, set `CHAPERONE_ENV=production`, enforce HTTPS + `CHAPERONE_COOKIE_SECURE=true`, restrict `CHAPERONE_CORS_ORIGINS` strictly to your deployed frontend origin (for example `["https://your-demo.example"]`), ensure `CHAPERONE_CORS_ALLOW_METHODS` includes `"DELETE"` (`["GET","POST","PATCH","DELETE"]`), and keep `CHAPERONE_RATE_LIMIT_ENABLED=true`.
-   - When deploying frontend (e.g., Vercel rewrite in `frontend/vercel.json`) separately from the backend (e.g., Render), ensure the backend service runs `alembic upgrade head` (including migration `0007_rbac_and_security_evaluation`) before starting Uvicorn and rolls out on push to `main` so new routes such as `GET /api/v1/auth/sessions` and `DELETE /api/v1/auth/users/{user_id}` are active immediately alongside frontend updates.
+   - When deploying frontend (e.g., Vercel rewrite in `frontend/vercel.json`) separately from the backend (e.g., Render), ensure the backend service runs `alembic upgrade head` (including migration `0007_rbac_and_evaluation`) before starting Uvicorn and rolls out on push to `main` so new routes such as `GET /api/v1/auth/sessions` and `DELETE /api/v1/auth/users/{user_id}` are active immediately alongside frontend updates.
    - Production does not require `CHAPERONE_ADMIN_API_KEY`. Both `CHAPERONE_ALLOW_ADMIN_API_KEY_HEADER` and `CHAPERONE_ALLOW_BOOTSTRAP_KEY_LOGIN` default to `false` and the settings validator rejects enabling either in staging/production.
    - Provision named `super_admin` and `approver` users through the CLI/database bootstrap process; authenticate with server-managed sessions only.
 2. **Individual RBAC Accounts & Session Cookies:**
@@ -54,7 +54,7 @@ GitHub Actions executes on every push/PR:
 - **Benchmark artifact:** the backend job uploads timestamped JSON/Markdown reports and the latest report as a downloadable Actions artifact.
 
 
-## Phase 1 RBAC & Security Evaluation Migration (`0007_rbac_and_security_evaluation`)
+## Phase 1 RBAC & Security Evaluation Migration (`0007_rbac_and_evaluation`)
 
 ### Upgrade Procedure
 
@@ -63,7 +63,7 @@ cd backend
 alembic upgrade head
 ```
 
-Migration `0007_rbac_and_security_evaluation`:
+Migration `0007_rbac_and_evaluation`:
 - Expands `admin_users.role` constraint (`ck_admin_users_valid_admin_user_role`) to allow `'normal_admin'` alongside `'super_admin'`, `'approver'`, and `'viewer'`.
 - Preserves all existing administrator accounts (`ravi-admin`, disabled `hackathon-demo`, etc.) and leaves `CHAPERONE_API_KEY_PEPPER` untouched.
 - Creates singleton `security_settings` and evaluation persistence tables (`evaluation_runs`, `evaluation_scenarios`, `evaluation_results`, `evaluation_metrics`, `evaluation_reports`) with foreign keys and query indexes.

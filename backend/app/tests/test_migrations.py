@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, inspect
 
 
@@ -105,3 +107,18 @@ def test_alembic_offline_postgresql_ddl_generation() -> None:
     assert "archived_at" in ddl
     assert "ix_agents_archived_at" in ddl
     assert "JSONB" in ddl
+    assert "version_num='0007_rbac_and_evaluation'" in ddl
+
+
+def test_all_alembic_revisions_fit_varchar_32_limit() -> None:
+    """PostgreSQL alembic_version.version_num defaults to VARCHAR(32); prevent truncation errors."""
+    backend_root = Path(__file__).resolve().parents[2]
+    cfg = Config(str(backend_root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend_root / "alembic"))
+    scripts = ScriptDirectory.from_config(cfg)
+    revisions = list(scripts.walk_revisions())
+    assert len(revisions) >= 7
+    for rev in revisions:
+        assert len(rev.revision) <= 32, (
+            f"Revision '{rev.revision}' exceeds PostgreSQL alembic_version VARCHAR(32) limit."
+        )
